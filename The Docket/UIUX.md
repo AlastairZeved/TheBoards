@@ -1243,8 +1243,12 @@ desktop code path.
 | a note, a lot line | `Delete` | deletes it |
 | a note, a board card | `Shift` + `F10` | opens its menu |
 | a note, while Link is armed | `Enter` | links it |
+| a note's toolbar button | `Enter` | completes or restores, highlights, reminds, deletes (§4.5) |
+| a Parking Lot line's button, desktop | `Enter` | completes or restores, copies, deletes, as the pointer's row does |
+| a board card | `Enter` | opens the board |
+| a menu item or board action | `Enter` | copies, titles or links a note; exports or deletes a board |
 | a board card on the rail | `Alt` + `↑` / `↓` | moves the board one category |
-| an open editor | `Esc` | commits; focus returns to its note, line or calendar note |
+| an open editor | `Esc` | commits; focus returns to its note, line or calendar note. On phone and tablet `Tab` onto an active note or line opens its editor, so `Esc` comes before that note's other keys |
 | anywhere, while the Undo toast is up | `Ctrl`/`Cmd` + `Z` | undoes |
 
 `MOVE_THRESHOLD = 16px` of slop before a drag begins or a long-press cancels
