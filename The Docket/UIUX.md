@@ -572,7 +572,7 @@ of `styles.css` (issue #439):
 | Variant | Who wears it | Differs from the block above by |
 |---|---|---|
 | outward | editing surfaces (`:focus`) and the controls that stand clear of their neighbours (`:focus-visible`) | nothing |
-| inset | `#menu` rows, `.board-row`, `.pane-card`, `.pane-del` — neighbours sit flush, so the ring draws inside the box | `outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--ink-dark)` |
+| inset | `#menu` rows, `.board-row`, `.pane-card`, `.pane-del`, `.cat-fold`, `.cal-note-text` — neighbours sit flush, so the ring draws inside the box | `outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--ink-dark)` |
 | primary | `.primary-btn`, `.pager-btn`, `.sel-btn` | the ring **plus** the control's own `0.1em 0.1em var(--ink-dark)` press-shadow (§14), so focus never erases it |
 
 The group sits last in the stylesheet so each ring keeps winning the cascade
@@ -1232,6 +1232,21 @@ desktop code path.
 | Caret on edit | at the end (B90 — was the touch point, B14) | at the end (B26) |
 | Boards | Parking Lot grid + category panel | collapsible rail |
 
+**The keyboard** (B182) — both tiers, on whatever holds focus:
+
+| Focus on | Key | Does |
+|---|---|---|
+| `New note` / `New Parking Lot line` | `Enter` | creates it in the first open spot and opens its editor |
+| a note | arrows · `Shift` + arrows | move it 8 · 40 logical px (`KEY_STEP`, `KEY_STEP_FAR`), to a drag's bounds |
+| a note | `+` · `-` | scale by 1.1 (`KEY_SCALE`), clamped as a pinch is |
+| a note, a lot line, a calendar note | `Enter` | edits it |
+| a note, a lot line | `Delete` | deletes it |
+| a note, a board card | `Shift` + `F10` | opens its menu |
+| a note, while Link is armed | `Enter` | links it |
+| a board card on the rail | `Alt` + `↑` / `↓` | moves the board one category |
+| an open editor | `Esc` | commits; focus returns to its note, line or calendar note |
+| anywhere, while the Undo toast is up | `Ctrl`/`Cmd` + `Z` | undoes |
+
 `MOVE_THRESHOLD = 16px` of slop before a drag begins or a long-press cancels
 (B29). `LONGPRESS_MS = 500`; any release before that with movement under
 threshold commits as a tap (B5). `SAVE_DEBOUNCE = 300ms` — keystrokes debounce at
@@ -1593,8 +1608,23 @@ a test can prove.
 - **Never colour alone** (§1), everywhere, without exception.
 - Truncation is always indicated (§10).
 - The desktop rail is hidden from assistive technology off-desktop.
-- Keyboard: `Esc` deselects or commits an edit, `Delete` removes the selection,
-  `Enter` edits it.
+- Every act a pointer can do to a note, a Parking Lot line, a link, a board or a
+  calendar note has a key (B182); §5's keyboard table lists them. One exception:
+  selecting several notes at once is a pointer shortcut, and each act on a set is
+  reachable one note at a time.
+- Every editable region and every button has an accessible name. A note and a
+  Parking Lot line are a named `role="group"` described by their own text.
+- `New note` and `New Parking Lot line` (`.key-action`) are the board-action
+  species (§3.3), clipped to nothing until focused, then drawn 48px above the
+  Parking Lot's top edge.
+- Receded text still clears 4.5:1: the calendar's `MM/DD` line and its day-card
+  `+` sit at `opacity: .8`, the header band's `+` at 1, measured through the
+  `.far` card's own `.74`.
+- Focus never walks behind a covering screen: the board is `inert` under the
+  phone calendar. The picker and the category panel take focus when a key
+  opened them.
+- Known exception: the board page blocks browser pinch-zoom (B12), which WCAG
+  1.4.4 asks for. The policy pages (B183) do not.
 - `prefers-reduced-motion: reduce` kills all motion (§8).
 - Touch targets meet §6.
 

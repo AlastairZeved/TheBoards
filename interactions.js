@@ -1,14 +1,14 @@
 /* --- 7. Gesture recognizer ----------------------------------------------- */
-import { ACTION_DELAY, CE, clamp, COPY, COPY_NOTICE_MS, DBLCLICK_MS, LEAVE_MS, LONGPRESS_MS, MAX_SCALE, MIN_SCALE, MOVE_THRESHOLD, noteRec, lotRec } from './state.js';
+import { ACTION_DELAY, CE, clamp, COPY, COPY_NOTICE_MS, KEY_SCALE, KEY_STEP, KEY_STEP_FAR, DBLCLICK_MS, LEAVE_MS, LONGPRESS_MS, MAX_SCALE, MIN_SCALE, MOVE_THRESHOLD, noteRec, lotRec } from './state.js';
 import { NOTE_BOTTOM_PAD, NOTE_MIN_W, TOAST_HIDE_MS, UNDO_MS, anchorEls, el, makeRecord, state, uuid, KB_HIDE_SLOP } from './state.js';
 import { saveNow, scheduleSave } from './persistence.js';
-import { LOGICAL_H, LOGICAL_W, applyLayout, applyNoteWidth, caretToEnd, effScale, noteMaxW, placeCaretAtPoint } from './geometry.js';
+import { LOGICAL_H, LOGICAL_W, applyLayout, applyNoteWidth, caretToEnd, effScale, bandRuleY, lotH, noteMaxW, placeCaretAtPoint } from './geometry.js';
 import { rebaseNote, renderX, renderY, setHitInset, toLogical, updateBoardGeometry } from './geometry.js';
 import { applyCompleteA11y, clearLink, linkSource, lotEls, makeLotEl, makeNoteEl, noteEls } from './render.js';
 import { paintRequirementsRead } from './render.js';
 import { runClockAction } from './render.js';
 import { reflectToolbarSeat, removeLinksFor, seatGroup, runNoteToolbarAction, setCarriedUi, setReminderUi, syncViewTitle, toggleLink, updateLinks, updateNoteToolbar, ensureNoteTitleEl } from './render.js';
-import { menuOpen, menuReturnFocus, openMenuFor } from './menus.js';
+import { menuOpen, menuPoint, menuReturnFocus, openMenuFor } from './menus.js';
 import { renderCal, renderPane, updateActiveCardTitle, writeThroughRequirements } from './boards.js';
 
 // One recognizer over the board. Targets: note | anchor | lot-item | lot | canvas.
@@ -69,7 +69,7 @@ function pressIsInert(e) {
   // Board-action tabs (B83): same passthrough, no gesture armed and no
   // preventDefault. The row's pointer-events:none frame never reaches here, so
   // bare canvas still captures.
-  if (e.target.closest('#board-actions')) return true;
+  if (e.target.closest('#board-actions, .key-action')) return true;   // B182: same passthrough
   // Secondary/middle presses: a right-click must reach the contextmenu listener
   // with no gesture armed. preventDefault stops the native focus of a
   // tabindexed note, whose focusin Tab-selects rule would collapse a
@@ -397,7 +397,9 @@ function editText(textNode, clientX, clientY) {
    would never discard and persists as an invisible husk (.note-text:empty)
    with a live 44 px hit collar. */
 function createNote(clientX, clientY) {
-  const pt = toLogical(clientX, clientY);
+  createNoteAt(toLogical(clientX, clientY));
+}
+function createNoteAt(pt) {
   // x is floored NOTE_MIN_W back from the right edge (B84) so a toolbar-wide
   // note can't spill off the sheet; y keeps its 4px keep-on-page clamp.
   const note = makeRecord('note', { id: uuid(), text: '', x: clamp(pt.x, 0, Math.max(0, LOGICAL_W - NOTE_MIN_W)),
@@ -409,6 +411,24 @@ function createNote(clientX, clientY) {
   const text = node.querySelector('.note-text');
   enableEditing(text); text.focus(); caretToEnd(text);
   if (document.activeElement !== text) removeNoteSilently(note, node);
+}
+
+/* Where a keyboard-made note lands (B182): the first open spot on the canvas,
+   reading order, so it never opens on top of another note. A full canvas falls
+   back to its top-left corner; overlap is legal (PRD §6.3). */
+function openSpot() {
+  const w = NOTE_MIN_W, h = 60, top = Math.max(bandRuleY(), anchorEls.title.offsetHeight) + 40;
+  const taken = [...el.board.querySelectorAll('.note')].map((n) => {
+    const note = noteRec(n.dataset.id);
+    const k = note ? effScale(note) : 1;
+    return { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth * k, h: n.offsetHeight * k };
+  });
+  for (let y = top; y + h <= LOGICAL_H - lotH() - 40; y += h) {
+    for (let x = 24; x + w <= LOGICAL_W - 24; x += w / 2) {
+      if (!taken.some((r) => x < r.x + r.w && r.x < x + w && y < r.y + r.h && r.y < y + h)) return { x, y };
+    }
+  }
+  return { x: 24, y: top };
 }
 
 function createLotItem() {
@@ -1223,6 +1243,7 @@ function onFocusOut(e) {
    auto-edit only when no gesture is in control, or a tabindexed note would open
    the keyboard on pointerdown before drag/long-press resolve. */
 function onFocusIn(e) {
+  const back = e.relatedTarget && e.target.contains && e.target.contains(e.relatedTarget);
   // B152: the edit's layout-viewport baseline. Gecko/WebKit shrink innerHeight
   // under the keyboard (Chromium's resizes-visual doesn't), so blur with the
   // keyboard still up must be told from a restored room. The max stops a
@@ -1237,6 +1258,7 @@ function onFocusIn(e) {
   } else if (t.classList.contains('note')) {
     const note = noteRec(t.dataset.id);
     if (!note) return;
+    if (linkSource !== null) return;       // B182: Tab walks to the link's target
     if (state.isDesktop) {
       // Tab selects; Enter edits. Except closeMenu's focus return to the
       // right-clicked member: it must not collapse the multi-selection the menu
@@ -1244,25 +1266,145 @@ function onFocusIn(e) {
       if (!(menuReturnFocus && multiSel.size > 1 && multiSel.has(note.id))) selectNote(note.id);
       return;
     }
+    // Focus arriving from inside the note, or handed back to it, rests on the
+    // frame: re-opening the editor would trap Shift+Tab (B182).
+    if (back || frameFocus || menuReturnFocus) { setEngaged(t); return; }
     if (note.state === 'active') editText(t.querySelector('.note-text'));
   } else if (t.classList.contains('lot-item')) {
     const item = lotRec(t.dataset.id);
     if (!item) return;
     if (state.isDesktop) { selectLot(item.id); return; }
+    if (back || frameFocus) return;        // B182, as the note branch
     if (item.state === 'active') editText(t.querySelector('.lot-text'));
   }
 }
 
-/* Desktop keyboard: inert while the menu is open (menuKeyHandler owns its keys,
+/* --- 8.6 Keyboard (B182, UIUX §5) ------------------------------------------
+   Everything the pointer grammar does to a note, for the note whose FRAME holds
+   focus. Both tiers: a phone or tablet can carry a keyboard, and a zoomed
+   desktop window is the mobile tier. */
+// True while the keyboard drives: set by Tab/Enter/Space outside an editor,
+// cleared by any press. Pointer flows never see the focus returns below.
+export let keyNav = false;
+let frameFocus = false;                      // inside leaveEditor's synchronous focus()
+
+/* Close an editor. Keyboard users go back to the frame it belongs to; a pointer
+   user's focus is dropped as before. */
+export function leaveEditor(ed) {
+  const host = ed.closest('.note, .lot-item');
+  ed.blur();                                 // commit-on-blur path runs
+  if (!keyNav || !host || !host.isConnected) return;   // B8 may have discarded it
+  frameFocus = true; host.focus(); frameFocus = false;
+}
+
+/* One arrow press. The committed bounds are a drag's (B40): the current position
+   is always admitted, and x stops where the note is at its narrowest. */
+function nudgeNote(node, note, dx, dy) {
+  rebaseNote(note);
+  const w0 = node.offsetWidth * note.scale;
+  note.x = clamp(note.x + dx, Math.min(0, note.x),
+    Math.max(note.x, LOGICAL_W - Math.min(w0, NOTE_MIN_W * note.scale)));
+  applyNoteWidth(node, note);                // the cap follows x (B39)
+  const w = node.offsetWidth * note.scale, h = node.offsetHeight * note.scale;
+  if (note.x + w > LOGICAL_W) note.x = Math.max(Math.min(0, note.x), LOGICAL_W - w);
+  note.y = clamp(note.y + dy, Math.min(0, note.y), Math.max(note.y, LOGICAL_H - h));
+  node.style.left = note.x + 'px';
+  node.style.top = note.y + 'px';
+  setHitInset(node, note);
+}
+
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/* Keys on a focused frame. Returns true when the key is spent. */
+function frameKey(e, node) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (e.key === 'F10' && e.shiftKey) {
+    if (!node.classList.contains('note')) return false;
+    const { x, y } = menuPoint({}, node);
+    state.menuInvoker = node;                // focus comes back here on close
+    openMenuFor({ type: 'note', node }, x, y);
+    return true;
+  }
+  const note = noteRec(node.dataset.id);
+  const dir = ARROWS[e.key];
+  const grow = e.key === '+' || e.key === '=' ? KEY_SCALE : e.key === '-' ? 1 / KEY_SCALE : 0;
+  if (note && (dir || grow)) {
+    if (dir) {
+      const step = e.shiftKey ? KEY_STEP_FAR : KEY_STEP;
+      const ids = multiSel.has(note.id) ? selectedNoteIds() : [note.id];   // the set moves as one (B41)
+      for (const id of ids) nudgeNote(noteEls.get(id), noteRec(id), dir[0] * step, dir[1] * step);
+    } else {
+      rebaseNote(note);
+      applyNoteScale(note, node, gestureScale(note.scale, grow));
+    }
+    if (state.isDesktop) updateSelectionUI();   // re-seats the row and the ring
+    else reflectToolbarSeat(node, note, false);
+    updateLinks();
+    scheduleSave();                          // a held key is one write, not thirty
+    return true;
+  }
+  if (state.isDesktop) return false;         // Enter and Delete run off the selection
+  const item = lotRec(node.dataset.id);
+  const rec = note || item;
+  if (!rec) return false;
+  if (e.key === 'Enter') {
+    if (rec.state !== 'active') return false;
+    if (note) { clearEngaged(); surfaceNote(node); }
+    editText(node.querySelector('.note-text, .lot-text'));
+    return true;
+  }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (note) deleteNote(node); else deleteLot(node);
+    return true;
+  }
+  return false;
+}
+
+/* The document keyboard: inert while the menu is open (menuKeyHandler owns its keys,
    and Delete must not destroy the selection under it). */
 function onKeyDown(e) {
-  if (!state.isDesktop || menuOpen) return;
+  if (menuOpen) return;
+  const at = document.activeElement;
+  const onFrame = at && at.matches('.note, .lot-item');
+  if (e.key === 'Tab' || (!isEditing(at) && (e.key === 'Enter' || e.key === ' '))) keyNav = true;
+  // Undo from anywhere while its toast is up: 5s is too short to Tab to it (B182).
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' &&
+      el.toast.dataset.mode === 'undo' && !isEditing(at)) {
+    e.preventDefault();
+    el.toast.querySelector('button').click();
+    return;
+  }
+  // An armed link's target is the focused note (B91, B182).
+  if (linkSource !== null && e.key === 'Enter' && onFrame && noteRec(at.dataset.id)) {
+    e.preventDefault();
+    if (e.repeat) return;                    // the Enter that chose Link, still held
+    resolvePendingLink({ type: 'note', node: at });
+    if (state.isDesktop) selectNote(at.dataset.id); else setEngaged(at);
+    return;
+  }
+  if (linkSource === null && onFrame && frameKey(e, at)) { e.preventDefault(); return; }
+  if (!state.isDesktop) {
+    if (e.key !== 'Escape') return;
+    if (linkSource !== null) clearLink();
+    else if (isEditing(at)) leaveEditor(at);
+    else if (engaged) clearEngaged();
+    return;
+  }
   // While a link is armed (B91) Escape cancels and every other key is inert; no
   // selection exists to act on, and this must win over the grammar.
   if (linkSource !== null) { if (e.key === 'Escape') clearLink(); return; }
+  // The lot row's buttons act through the recognizer, which no key reaches (B182).
+  if ((e.key === 'Enter' || e.key === ' ') && at && at.matches('.sel-btn')) {
+    e.preventDefault();
+    if (!e.repeat) tapLotButton({ node: at });
+    return;
+  }
+  // A focused control owns its keys: a selection elsewhere must not take them.
+  if (e.key !== 'Escape' && at && at.matches('button, input, [role="button"], .cal-note-text') &&
+      !(e.key === 'Delete' && at.closest('.note.selected, .lot-item.selected'))) return;
   const editing = isEditing(document.activeElement);
   if (e.key === 'Escape') {
-    if (editing) { document.activeElement.blur(); }    // commit-on-blur path runs
+    if (editing) leaveEditor(document.activeElement);
     else if (selected) clearSelection();
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected && !editing) {
     e.preventDefault();
@@ -1325,6 +1467,11 @@ export function registerInteractions() {
   document.addEventListener('focusin', onFocusIn);
 
   document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('pointerdown', () => { keyNav = false; }, true);
+
+  // Native clicks (Enter, Space, or a screen reader's activate), B182.
+  el.keyNote.addEventListener('click', () => { keyNav = true; createNoteAt(openSpot()); });
+  el.keyLot.addEventListener('click', () => { keyNav = true; createLotItem(); });
 
   el.board.addEventListener('input', onInput);
 }

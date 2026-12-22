@@ -94,4 +94,31 @@ console.log('\n[5] sw.js — the cache namespace');
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 ok("CACHE is version-stamped as zeved-boards-v*", /const CACHE = 'zeved-boards-v\d+'/.test(sw));
 
+// [6] The policy pages (issue #511, B183) say what the code does. A new storage
+//     key, cookie or outside request fails here until the pages say so too.
+console.log('\n[6] The policy pages match the shipped code');
+{
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const js = shipped.map(read).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/gm, '$1');
+  const pages = { 'privacy.html': read('privacy.html'), 'terms.html': read('terms.html'), 'cookies.html': read('cookies.html') };
+  ok('the shipped JS sets no cookie and uses no localStorage', !/document\.cookie|cookieStore|localStorage/.test(js));
+  const fetched = [...js.matchAll(/\bfetch\(([^,)]+)/g)].map((m) => m[1]);
+  ok('it requests only sw.js and what the worker is asked for', fetched.length > 0 &&
+    fetched.every((a) => a === "'sw.js'" || a === 'req') &&
+    !/XMLHttpRequest|sendBeacon|WebSocket|EventSource/.test(js), fetched.join(', '));
+  const dbs = [...js.matchAll(/'(boards-db[a-z-]*)'/g)].map((m) => m[1]);
+  const marks = [...js.matchAll(/sessionStorage\.\w+\('([^']+)'/g)].map((m) => m[1]);
+  const names = [...new Set([...dbs, ...marks, 'zeved-boards-v'])];
+  const missing = names.filter((n) => !pages['cookies.html'].includes(`<code>${n}</code>`));
+  ok('the Cookie Notice names every store the code opens', dbs.length > 0 && marks.length > 0 && !missing.length,
+    missing.join(', '));
+  for (const [f, html] of Object.entries(pages)) {
+    ok(`${f} loads nothing from outside and runs no script`,
+      /default-src 'none'/.test(html) && !/<script|\sstyle=|\son[a-z]+=/i.test(html) &&
+      ![...html.matchAll(/<(?:link|img)\b[^>]*(?:href|src)="(https?:[^"]*)"/g)].some((m) => !/rel="canonical"/.test(m[0])));
+    ok(`${f} is precached and in the sitemap`, sw.includes(`'${f}'`) && read('sitemap.xml').includes('/' + f));
+    ok(`${f} links the other pages`, Object.keys(pages).every((p) => html.includes(`href="${p}"`)));
+  }
+}
+
 process.exitCode = summary('security') ? 1 : 0;

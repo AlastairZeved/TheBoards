@@ -169,6 +169,8 @@ export function registerMenus() {
   fillBoardAction(el.actionExport, GLYPH.export, COPY.export);
   fillBoardAction(el.actionImport, GLYPH.import, COPY.import);
   fillBoardAction(el.actionCalendar, GLYPH.calendar, COPY.calendar);
+  el.keyNote.textContent = COPY.keyNote;
+  el.keyLot.textContent = COPY.keyLot;
 
   /* Calendar exit row (B98, B151): `Go Back`, text alone; filling it at boot
      makes the empty button operable. */
@@ -228,6 +230,10 @@ export function registerMenus() {
     e.stopPropagation();
     if (e.repeat) e.preventDefault();
   });
+
+  // Shift+F10 opens the menu from keydown (B182) and focuses its first item; an
+  // engine that still fires contextmenu would raise the native menu over ours.
+  el.menu.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
   /* Desktop right-click opens the note menu; anchors, canvas, lot rows and
      editing notes keep the native menu. */

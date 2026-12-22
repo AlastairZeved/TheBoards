@@ -1,0 +1,58 @@
+/* The policy pages (B183): privacy.html, terms.html, cookies.html. A reading
+   page, so it scrolls, zooms and selects, which the board's stylesheet forbids.
+   Values are the app's own (UIUX §2, UIUX §13.1). */
+@font-face {
+  font-family: 'Montserrat Alternates';
+  font-weight: 400; font-display: swap;
+  src: url(fonts/MontserratAlternates-400.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Montserrat Alternates';
+  font-weight: 600; font-display: swap;
+  src: url(fonts/MontserratAlternates-600.woff2) format('woff2');
+}
+:root {
+  --deep: #020812;
+  --frame: #698ebf;
+  --note: #a0d4da;
+  --ink-light: #f4f5f1;
+  --ink-dark: #031019;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 1.5rem 1.25rem 4rem;
+  background: var(--deep);
+  color: var(--ink-light);
+  font: 400 1rem/1.6 'Montserrat Alternates', system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+header, nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+header { justify-content: space-between; }
+header a { display: inline-flex; align-items: center; min-height: 44px; }   /* the touch floor (UIUX §6) */
+a { color: var(--note); text-underline-offset: 0.2em; }
+a[aria-current] { color: var(--ink-light); text-decoration: none; font-weight: 600; }
+a:focus-visible {
+  outline: 2px solid var(--ink-light);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--ink-dark);
+}
+h1 { margin: 2rem 0 0; font-size: 1.75rem; line-height: 1.25; font-weight: 600; }
+h2 { margin: 2.25rem 0 0.5rem; font-size: 1.125rem; line-height: 1.35; font-weight: 600; }
+p, ul { margin: 0 0 1rem; }
+ul { padding-left: 1.25rem; }
+.date { margin-top: 0.25rem; font-size: 0.875rem; }
+.lead { font-size: 1.125rem; }
+strong { font-weight: 600; }
+table { width: 100%; margin: 0 0 1rem; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.45; }
+th, td { padding: 0.625rem 0.75rem 0.625rem 0; border-bottom: 1px solid var(--frame); text-align: left; vertical-align: top; }
+th { font-weight: 600; }
+/* A phone stacks each row: a cramped grid breaks words. */
+@media (max-width: 36rem) {
+  thead { position: absolute; clip-path: inset(50%); }
+  tr, th, td { display: block; }
+  tr { padding: 0.625rem 0; border-bottom: 1px solid var(--frame); }
+  th, td { padding: 0 0 0.125rem; border: 0; }
+}

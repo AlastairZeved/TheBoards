@@ -11,7 +11,7 @@ import {
 import { cancelPendingSave, flushSave, idbDelete, idbGet, idbGetAll, idbPut, persist, saveNow, scheduleSave } from './persistence.js';
 import { caretToEnd, hitInset, onFrameReflow, setCalSqueeze, setPaneCollapsed } from './geometry.js';
 import { applyBoardCat, linkedDate, LINKED_TITLE, renderBoard, seatAllNotes, syncViewTitle } from './render.js';
-import { commitAction, hideToast, leave, showUndo, undoTimer } from './interactions.js';
+import { commitAction, hideToast, keyNav, leave, showUndo, undoTimer } from './interactions.js';
 import { buildMenu, closeMenu, menuPoint, syncBoardActions } from './menus.js';
 import { exportBoardPdf } from './export.js';
 
@@ -255,7 +255,7 @@ async function dropBoardCard(b, cat) {
     const rec = await idbGet(b.id);
     if (rec) { rec.category = cat; rec.catStamp = Date.now(); await idbPut(rec); }
   }
-  if (state.isWide) renderPane(); else renderListSurface();
+  await (state.isWide ? renderPane() : renderListSurface());
 }
 
 /* The single re-render entry for the list overlay (B74): a drilled category
@@ -277,7 +277,6 @@ async function renderCat(cat) {
   boardUi.catCap = catPageCap(1, 1);
   const focusCat = focusedCatAdd();
   el.listView.classList.remove('picker');
-  el.listRows.setAttribute('role', 'list');
   el.listRows.textContent = '';
   el.listRows.appendChild(
     makeCatSection(cat, boards.sort(catOrder), boardUi.catCap, makeListRow));
@@ -402,6 +401,28 @@ function attachBoardCardGestures(card, row, b, opts) {
     else if (!spent && opts.onTap) opts.onTap();   // swap: instant (B81)
   });
   card.addEventListener('pointercancel', () => { down = false; dragging = false; clearDrag(); });
+  // The keyboard's half (B182). detail 0 = Enter, Space or a screen reader's
+  // activate; a pointer's click arrives with detail > 0 and pointerup owns it.
+  card.addEventListener('click', (e) => { if (e.detail === 0 && opts.onTap) opts.onTap(); });
+  card.addEventListener('keydown', async (e) => {
+    if (e.key === 'F10' && e.shiftKey) {
+      e.preventDefault();
+      const { x, y } = menuPoint({}, card);
+      state.menuInvoker = card;
+      openBoardRowMenu(row, b, x, y);
+    } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+               opts.container === el.paneCards) {
+      // The drag between categories; the drill shows one category, so only the
+      // rail has anywhere to move to.
+      e.preventDefault();
+      const to = BOARD_CATS[BOARD_CATS.indexOf(catOf(b)) + (e.key === 'ArrowUp' ? -1 : 1)];
+      if (!to || e.repeat) return;
+      if (!state.isDesktop) boardUi.catOpen = to;   // B137: keep the card on screen
+      await dropBoardCard(b, to);
+      const again = opts.container.querySelector('[data-id="' + b.id + '"]');
+      if (again) again.focus();
+    }
+  });
 }
 // Order (A1 / UIUX §7): non-destructive first, destructive last.
 function openBoardRowMenu(row, board, x, y) {
@@ -560,11 +581,6 @@ function makePaneRow(b) {
   attachBoardCardGestures(card, row, b, {
     container: el.paneCards, onTap: isActive ? null : () => swapBoard(b.id),
   });
-  // Keyboard activation is a `click` with detail 0.
-  if (!isActive) card.addEventListener('click', (ev) => {
-    if (ev.detail === 0) swapBoard(b.id);   // B81
-  });
-  // Deletion path (b): right-click any card.
   card.addEventListener('contextmenu', (ev) => {
     ev.preventDefault();
     const { x, y } = menuPoint(ev, card);
@@ -616,7 +632,9 @@ async function showCat(cat) {
   // The rise (B82, UIUX §8): one rAF so the below-the-fold frame paints before
   // .show; the guard skips a navigation superseded meanwhile.
   requestAnimationFrame(() => {
-    if (listOpen && catView === cat) el.listView.classList.add('show');
+    if (!listOpen || catView !== cat) return;
+    el.listView.classList.add('show');
+    if (keyNav) (el.listRows.querySelector('.board-row') || el.listRows.querySelector('.cat-add')).focus();   // B182
   });
 }
 /* Mobile only (B74, B119): an overlay over #lot at its --lot-h. It never
@@ -627,6 +645,7 @@ function openLotMenu() {
   buildCatButtons(el.lotMenu);
   el.lotMenu.hidden = false;
   el.lot.classList.add('menu-open');
+  if (keyNav) el.lotMenu.firstElementChild.focus();        // B182
 }
 function closeLotMenu() {
   if (!lotMenuOpen) return;
@@ -692,8 +711,9 @@ function renderCalRail() {
   if (!state.isWide) return;
   el.calView.hidden = false;
   const today = new Date();
-  el.calRail.querySelector('.cdate').textContent =
-    calDayName(today).slice(0, 3) + ' ' + calMD(today);
+  const date = calDayName(today).slice(0, 3) + ' ' + calMD(today);
+  el.calRail.querySelector('.cdate').textContent = date;
+  el.calRail.setAttribute('aria-label', COPY.calRail + ' ' + date);   // the name says what it shows
 }
 
 export function showCalRail() {
@@ -764,6 +784,7 @@ export function showCal() {
   // Wide uses the standing rail (B99); mobile the pushed full view (B95).
   if (state.isWide) { showCalRail(); return; }
   state.calOpen = true;
+  el.boardView.inert = true;               // covered: focus must not walk behind it (B182)
   closeLotMenu();
   hideListView();
   listOpen = false; catView = null;
@@ -778,6 +799,7 @@ export function tearDownCal({ popHistory = false } = {}) {
   if (!state.calOpen && !state.calExpanded) return false;
   state.calOpen = false;
   state.calExpanded = false;
+  el.boardView.inert = false;
   el.calView.hidden = !state.isWide;       // wide: the rail remains (B99)
   el.calView.classList.remove('panel');
   el.calView.classList.toggle('rail-open', state.isWide);
@@ -987,6 +1009,10 @@ export function renderCal() {
 /* The expanded face's one painter, synchronous on a store read: addCalNote
    calls it directly so the new block is in the DOM when its editor arms. */
 function paintCal(all) {
+  // The repaint replaces every control; the keyboard's place is put back (B182).
+  const a = document.activeElement;
+  const held = a && a.matches('.mo-cell, .mo-nav, .cal-add') && el.calView.contains(a)
+    ? a.getAttribute('aria-label') : null;
   el.calStack.textContent = '';
   // The day head is in the header band (B157); today's body sits below it
   // (renderCalToday, B158).
@@ -1005,6 +1031,12 @@ function paintCal(all) {
   }
   renderCalMonth();
   seatCalAdds();
+  const again = calReturn
+    ? [...el.calView.querySelectorAll('.cal-note')].find((n) => n.dataset.id === calReturn)
+    : held && [...el.calView.querySelectorAll('.mo-cell, .mo-nav, .cal-add')]
+      .find((n) => n.getAttribute('aria-label') === held);
+  if (again) (calReturn ? again.firstElementChild : again).focus();
+  calReturn = null;
 }
 
 /* Centres the band "+" in the right-of-card section (B158). The card is
@@ -1023,6 +1055,7 @@ function seatCalAdds() {
    event (B179): its commit syncs that date's Requirements mirror. */
 
 let calDayNotePage = {};             // day.key -> page
+let calReturn = null;                // square a keyboard commit goes back to (B182)
 
 const CAL_NOTE_PER_DAY = 3;
 const CAL_FUTURE_DAYS = 30;
@@ -1074,12 +1107,12 @@ function renderCalDayNotes(zone, day, recs) {
   if (!calDayNotePage[day.key]) calDayNotePage[day.key] = 0;
   let page = Math.min(Math.max(calDayNotePage[day.key], 0), pages - 1);
   const hasPages = recs.length > CAL_NOTE_PER_DAY;
-  const draw = () => {
+  const draw = (dir) => {
     if (row.querySelector('[contenteditable]')) return;  // keep an open edit
     row.textContent = '';
     if (hasPages) {
       row.appendChild(calNavBtn(COPY.calPagerPrev + calMD(day.date) + COPY.calPagerUnit,
-        CAL_PAGER.prev, () => { page--; calDayNotePage[day.key] = page; draw(); },
+        CAL_PAGER.prev, () => { page--; calDayNotePage[day.key] = page; draw(0); },
         { hideWhenOff: true, off: page <= 0 }));
     }
     const grid = document.createElement('div');
@@ -1091,11 +1124,15 @@ function renderCalDayNotes(zone, day, recs) {
     row.appendChild(grid);
     if (hasPages) {
       row.appendChild(calNavBtn(COPY.calPagerNext + calMD(day.date) + COPY.calPagerUnit,
-        CAL_PAGER.next, () => { page++; calDayNotePage[day.key] = page; draw(); },
+        CAL_PAGER.next, () => { page++; calDayNotePage[day.key] = page; draw(1); },
         { hideWhenOff: true, off: page >= pages - 1 }));
     }
     zone.textContent = '';
     zone.appendChild(row);
+    if (dir !== undefined) {                 // the pressed arrow was replaced (B182)
+      const navs = row.querySelectorAll('.cal-notes-nav');
+      (navs[dir].hidden ? navs[1 - dir] : navs[dir]).focus();
+    }
   };
   draw();
 }
@@ -1140,6 +1177,16 @@ function makeCalNote(rec) {
   const body = document.createElement('div');
   body.className = 'cal-note-text';
   body.textContent = squareText(rec);
+  body.setAttribute('role', 'textbox');
+  body.setAttribute('tabindex', '0');
+  body.setAttribute('aria-label',
+    COPY.calNoteName + rec.day.slice(5).replace('-', '/'));
+  body.addEventListener('keydown', (e) => {          // Enter edits, as on a note (B182)
+    if (e.key !== 'Enter' || e.repeat || body.hasAttribute('contenteditable')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    startCalNoteEdit(block, rec);
+  });
   block.append(body);
   // The deferred caretToEnd wins whichever order native caret placement fires.
   block.addEventListener('click', (e) => {
@@ -1199,7 +1246,10 @@ function startCalNoteEdit(block, rec) {
     commit();
   });
   body.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); body.blur(); }
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.preventDefault();
+    if (keyNav) calReturn = rec.id;
+    body.blur();
   });
 }
 

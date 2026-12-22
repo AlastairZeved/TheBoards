@@ -110,6 +110,26 @@ Everything between the top band and the Parking Lot is open space for notes.
   it. To link, choose Link, then tap another note. Tap a linked note the same
   way to remove the link.
 
+### Keyboard
+
+Everything works without a mouse or touch. `Tab` moves between things, and these
+keys act on whatever is focused:
+
+| Focus on | Press | To |
+|---|---|---|
+| **New note** or **New Parking Lot line** (they appear when you `Tab` to them) | `Enter` | Write one |
+| A note | Arrow keys, or `Shift` + arrow keys | Move it, or move it further |
+| A note | `+` or `-` | Make it bigger or smaller |
+| A note, a Parking Lot line or a calendar note | `Enter` | Edit it |
+| A note or a Parking Lot line | `Delete` | Delete it |
+| A note or a board card | `Shift` + `F10` | Open its menu |
+| Another note, after choosing **Link** | `Enter` | Link the two |
+| A board card on the rail | `Alt` + `↑` or `↓` | Move the board to the next group |
+| Anything you are typing in | `Esc` | Finish |
+| Anywhere, while **Undo** shows | `Ctrl` + `Z` (`Cmd` + `Z` on a Mac) | Undo |
+
+Selecting several notes at once still needs a mouse.
+
 ### Boards
 
 Boards are sorted into four groups: **To Do**, **Notes**, **Learning** and
@@ -146,7 +166,13 @@ no sync and no analytics. Your boards are stored in the browser's own database
 request the app makes is to its own site, to check for a newer version of
 itself.
 
-Your data leaves the device only when you export it yourself.
+Your data leaves the device only when you export it yourself. The site is served
+by GitHub Pages, which logs visitors' IP addresses for security.
+
+The full detail is in the
+[Privacy Policy](https://alastairzeved.github.io/TheBoards/privacy.html),
+[Terms of Service](https://alastairzeved.github.io/TheBoards/terms.html) and
+[Cookie Notice](https://alastairzeved.github.io/TheBoards/cookies.html).
 
 To report a security problem, open a private
 [security advisory](https://github.com/AlastairZeved/TheBoards/security/advisories/new)
@@ -203,6 +229,7 @@ Then open <http://localhost:8000>.
 | File | Holds |
 |---|---|
 | `index.html`, `styles.css`, `manifest.json`, `sw.js` | The page, its styles, the install details and the offline service worker |
+| `privacy.html`, `terms.html`, `cookies.html`, `legal.css` | The policy pages |
 | `app.js` | Start-up |
 | `state.js`, `persistence.js`, `geometry.js`, `render.js`, `interactions.js`, `menus.js`, `export.js`, `boards.js` | The app itself, split by job; [`CLAUDE.md`](CLAUDE.md) maps what each owns |
 | `test/` | The regression tests (not shipped to devices) |

@@ -324,7 +324,7 @@ export function applyNoteWidth(node, note) {
    and exportRuleY (export); only the line count is each frame's own measure
    (screen reads the DOM, export wraps on its own sheet, B34). */
 export const bandRuleYFor = (lines) => Math.round(BAND_TOP + lines * BAND_LINE + BAND_GAP);
-function bandRuleY() {
+export function bandRuleY() {
   let lines = 2;                       // the two-line floor
   for (const key of ['components', 'requirements']) {
     const node = anchorEls[key];

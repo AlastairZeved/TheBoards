@@ -22,6 +22,9 @@ export const TB_ROW_H = 44;
 /* createNote keeps a new note's y this far above the sheet's bottom edge, so
    the frame's border never sits flush on it. */
 export const NOTE_BOTTOM_PAD = 4;
+// The keyboard's note steps (UIUX §5, B182): one arrow press, one with Shift
+// held (logical px), and one +/- press (scale factor).
+export const KEY_STEP = 8, KEY_STEP_FAR = 40, KEY_SCALE = 1.1;
 export const MOVE_THRESHOLD = 16;           // px before a drag begins / long-press cancels (B29)
 export const KB_HIDE_SLOP = 120;            // visual-viewport growth (px) that reads as the soft
                                      // keyboard retracting, not URL-bar/inset jitter (B80)
@@ -95,6 +98,14 @@ export const COPY = {
   gotoBoard: 'Go to Board',
   linkHintTap: 'Tap another note to link',
   linkHintClick: 'Click another note to link',
+  linkHintKey: 'Tab to another note, then press Enter',        // armed by keyboard (B182)
+  // The keyboard's two creation controls and the names of the editable regions
+  // (B182, UIUX §12).
+  keyNote: 'New note', keyLot: 'New Parking Lot line',
+  noteName: 'Note', noteTextName: 'Note text', noteTitleName: 'Note title',
+  noteDone: 'completed note', echoName: 'Reminder note',
+  lotName: 'Parking Lot line', lotDone: 'completed Parking Lot line',
+  calNoteName: 'Calendar note ',
   linked: 'Linked', unlinked: 'Unlinked',
   // Export is a CHOICE (B92): the tab opens PDF · JSON; JSON is the
   // whole-library backup.
@@ -133,6 +144,7 @@ export const COPY = {
      ("Previous 10/17 notes"). */
   calAddNote: 'Add a note',
   calPagerPrev: 'Previous ', calPagerNext: 'Next ', calPagerUnit: ' notes',
+  calRail: 'Calendar Board',
   calMonthPrev: 'Previous month', calMonthNext: 'Next month',
   deleteBoard: 'Delete board',
   /* The PDF's section words (UIUX §15); a completed item keeps its place in
@@ -445,6 +457,8 @@ export const el = {
   paneRail: document.getElementById('pane-rail'),         // the collapsed All-Boards face (B118)
   paneCollapse: document.getElementById('pane-collapse'), // the expanded pane's Go Back control (B151)
   boardActions: document.getElementById('board-actions'),   // the board-action row (B83)
+  keyNote: document.getElementById('key-note'),             // keyboard creation controls (B182)
+  keyLot: document.getElementById('key-lot'),
   actionBoards: document.getElementById('action-boards'),   // All Boards ⇄ This board toggle
   actionExport: document.getElementById('action-export'),   // Export this board (PDF · JSON, B92)
   actionImport: document.getElementById('action-import'),   // Import a JSON backup (B92)

@@ -3,7 +3,7 @@ import { COPY, GLYPH, TB_ROW_H, anchorEls, calKey, el, noteRec, state, uuid } fr
 import { idbGet, idbGetAll, idbPut, saveNow, scheduleSave } from './persistence.js';
 import { applyLayout, applyNoteWidth, effScale, LOGICAL_H, noteK, placeNote, renderX, renderY, setHitInset } from './geometry.js';
 import { clearSelection, commitAction, completeNote, copyText, deleteNotes, hideToast, isEditing, multiSel } from './interactions.js';
-import { restoreNote, selected, selectedNoteIds, setSelectedNotesHighlight, setSelectedNotesState, showNotice, showUndo, toggleHighlight } from './interactions.js';
+import { keyNav, leaveEditor, restoreNote, selected, selectedNoteIds, setSelectedNotesHighlight, setSelectedNotesState, showNotice, showUndo, toggleHighlight } from './interactions.js';
 import { syncBoardActions } from './menus.js';
 import { catOf } from './boards.js';
 
@@ -166,6 +166,14 @@ function makeBody(node, cls, text, editable) {
   if (editable) {
     body.setAttribute('role', 'textbox');
     body.setAttribute('aria-multiline', 'true');
+    body.setAttribute('aria-label', cls === 'lot' ? COPY.lotName : COPY.noteTextName);
+  }
+  // The frame is a named group described by its text (UIUX §12).
+  body.id = 'text-' + node.dataset.id;
+  node.setAttribute('role', 'group');
+  if (!editable) {
+    node.setAttribute('aria-label', COPY.echoName);
+    node.setAttribute('aria-describedby', body.id);
   }
   body.textContent = text;
 
@@ -455,8 +463,10 @@ export function ensureNoteTitleEl(node) {
   if (tab) return tab;
   tab = document.createElement('div');
   tab.className = 'note-title';
+  tab.setAttribute('role', 'textbox');
+  tab.setAttribute('aria-label', COPY.noteTitleName);
   tab.addEventListener('keydown', (e) => {         // one line: Enter commits
-    if (e.key === 'Enter') { e.preventDefault(); tab.blur(); }
+    if (e.key === 'Enter') { e.preventDefault(); leaveEditor(tab); }
   });
   node.prepend(tab);                               // before .note-text
   return tab;
@@ -531,11 +541,14 @@ export function makeLotEl(item) {
 
 export function applyCompleteA11y(node, complete) {
   const text = node.querySelector('.note-text, .lot-text');
+  const lot = node.classList.contains('lot-item');
   if (complete) {
-    node.setAttribute('aria-label', 'completed note');
+    node.setAttribute('aria-label', lot ? COPY.lotDone : COPY.noteDone);
+    node.removeAttribute('aria-describedby');
     text.setAttribute('aria-hidden', 'true');
   } else {
-    node.removeAttribute('aria-label');
+    node.setAttribute('aria-label', lot ? COPY.lotName : COPY.noteName);
+    node.setAttribute('aria-describedby', text.id);
     text.removeAttribute('aria-hidden');
   }
 }
@@ -601,7 +614,7 @@ function pruneLinks(board) {
    so it runs raw. A persistent hint states the act; clearLink retracts it. */
 export function beginLink(id) {
   linkSource = id;
-  showNotice(state.isDesktop ? COPY.linkHintClick : COPY.linkHintTap, 'link');
+  showNotice(keyNav ? COPY.linkHintKey : state.isDesktop ? COPY.linkHintClick : COPY.linkHintTap, 'link');
 }
 export function clearLink() {
   if (linkSource === null) return;

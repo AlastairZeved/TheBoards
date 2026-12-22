@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#020812">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Cookie Notice · Zeved Boards</title>
+  <meta name="description" content="Zeved Boards sets no cookies. What it stores in your browser instead, and why there is no consent banner.">
+  <link rel="canonical" href="https://alastairzeved.github.io/TheBoards/cookies.html">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="stylesheet" href="legal.css">
+</head>
+<body>
+  <header>
+    <a href="./">Back to Zeved Boards</a>
+    <nav aria-label="Policies">
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="terms.html">Terms of Service</a>
+      <a href="cookies.html" aria-current="page">Cookie Notice</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Cookie Notice</h1>
+    <p class="date">Last updated <time datetime="2026-12-22">22 December 2026</time></p>
+    <p class="lead">Zeved Boards sets no cookies. It stores a few things in your browser because it cannot work without them, and none of them track you.</p>
+
+    <h2>What the app stores in your browser</h2>
+    <table>
+      <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">What it does</th><th scope="col">How long</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>boards-db</code></th><td>IndexedDB</td><td>Holds your boards</td><td>Until you or your browser clear it</td></tr>
+        <tr><th scope="row"><code>boards-db-embed</code></th><td>IndexedDB</td><td>Holds the boards made in a copy of the app shown inside another page</td><td>Until you or your browser clear it</td></tr>
+        <tr><th scope="row"><code>zeved-boards-v</code> and a number</th><td>Cache storage</td><td>Holds the app’s own files so it opens offline</td><td>Until the next version replaces it</td></tr>
+        <tr><th scope="row"><code>boards-build-mismatch</code></th><td>Session storage</td><td>Notes a stuck update so the app can repair itself</td><td>Until the tab closes, and only if an update sticks</td></tr>
+      </tbody>
+    </table>
+    <p>A service worker, a small script your browser keeps, serves those files when you are offline. Nothing on this list is read by anyone but the app on your device.</p>
+
+    <h2>Why there is no consent banner</h2>
+    <p>The rules in the EU and the UK cover any storage on your device, not only cookies. They ask for consent unless the storage is strictly necessary for something you asked for. Everything above is there to keep your boards, open the app offline or keep it up to date, and for nothing else.</p>
+    <p>If the app ever stores something that is not strictly necessary, it will ask you first.</p>
+
+    <h2>Clearing it</h2>
+    <p>Your browser’s settings can clear this site’s data. <strong>That deletes your boards too</strong>, so export a backup first.</p>
+
+    <h2>More</h2>
+    <p>The <a href="privacy.html">Privacy Policy</a> covers everything else, including the web host’s logs.</p>
+  </main>
+</body>
+</html>

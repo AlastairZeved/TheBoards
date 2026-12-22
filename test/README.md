@@ -3,13 +3,14 @@
 Dev-only tooling. **The app itself still has no dependencies and no build step** —
 nothing here is served, bundled, or shipped to the device.
 
-This table is the complete inventory of the 17 standalone scripts in `test/`.
+This table is the complete inventory of the 18 standalone scripts in `test/`.
 The CI column identifies the suites `.github/workflows/ci.yml` runs on every
 pull request and push to `main`; the other suites are available for local/QA
 runs.
 
 | Script | Covers | Runs in CI |
 |---|---|---|
+| `a11y.js` | Keyboard-only use on both tiers, focus order and accessible names | Yes |
 | `boot-order.js` | Preserves the ordered boot sequence across native-module imports | No |
 | `carried.js` | Carried-note frame and glow on the current day | No |
 | `day-roll.js` | Day-roll launch and retry behavior | No |
@@ -24,7 +25,7 @@ runs.
 | `overflow.js` | Narrow-embed overflow across mobile and desktop layouts | Yes |
 | `records.js` | Append-only, unique, ascending `DECISIONS.md` numbering | Yes |
 | `reminder.js` | Reminder toggle, glow, and surfaced echoes | No |
-| `security.js` | Content Security Policy and absence of inline/eval execution surfaces | Yes |
+| `security.js` | Content Security Policy, absence of inline/eval execution surfaces, and policy pages that match the shipped code | Yes |
 | `sw-update.js` | Installed-PWA service-worker update delivery (serves a throwaway copy) | Yes |
 | `tokens.js` | Design-token contract, asset precache, and build-stamp agreement | Yes |
 
@@ -43,6 +44,7 @@ npm install playwright             # somewhere on NODE_PATH; not committed
 node test/tokens.js                # no server or browser
 node test/records.js               # no server or browser
 node test/security.js              # no server or browser
+node test/a11y.js
 node test/mobile.js
 node test/overflow.js
 node test/desktop.js

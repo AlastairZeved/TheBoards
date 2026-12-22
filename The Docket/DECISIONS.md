@@ -5720,3 +5720,27 @@ It holds on every tier — phone, tablet and desktop — for every square on eve
 **Source:** the owner's multiple-choice ruling in chat on 2026-10-20, transcribed verbatim — https://github.com/AlastairZeved/TheBoards/issues/499. On the question ("#499: A square whose whole text is a date, like 2026-10-25, shows up blank. What should it show?"): "Always show it (Recommended)" — "Drop the hide-the-date rule completely. What you type is always what you see, in the calendar and on the board chip. The old records the rule protected can't appear on screen anyway, so nothing old suddenly shows up."
 
 **The record.** Implemented on this PR (files: `state.js`, `boards.js`, `The Docket/DECISIONS.md`, `The Docket/UIUX.md`, `test/day-view-suffix.js`, `test/desktop.js`, `test/tokens.js`, `sw.js`, `app.js`). `squareText` returns `next` as stored; `UIUX §3.5` states the rule. A board last synced before this ruling can still hold a blank line for a date-only square, so `writeThroughRequirements` writes a Requirements line through to its square only when that commit changed the line, and its closing sync rewrites an untouched line from its square: the board heals on its next write instead of erasing the square's text. `test/day-view-suffix.js` [V2] is re-pinned to the rule; `test/desktop.js` D25b checks a `2026-10-25` square in the calendar and as its chip, and a date typed on the board; D25f pins the heal.
+
+### B182. Everything the pointer can do to a note, a Parking Lot line, a link, a board or a calendar note, the keyboard can do too, on every tier; every editable region is named; text contrast meets WCAG AA (issue #511; extends B84 and B114's keyboard routes; keeps B12, B81, B90 and B91)
+Principle: Zero cognitive tax.
+The app is usable with a keyboard only. Creating, editing, moving, scaling, linking, completing, highlighting, reminding, copying, titling and deleting a note; writing, completing, copying and deleting a Parking Lot line; opening, moving, exporting and deleting a board; and adding, editing and deleting a calendar note each have a key. Every editable region and button carries a name a screen reader can say, and no text falls under 4.5:1.
+
+Reason: creation, movement, scaling, linking's target, the phone tier's board cards and the calendar's squares answered only to a pointer, and Shift+Tab could not leave a note on the phone tier.
+
+It holds on every tier, since a zoomed desktop window is the phone tier. The rule underneath it: a key acts on the thing that holds focus, and a commit gives focus back to it. The pointer grammar and its pixels are unchanged, except the calendar's date line and `+`, which rise to the contrast floor.
+
+**Source:** issue #511 (owner), transcribed verbatim — https://github.com/AlastairZeved/TheBoards/issues/511: "Accessibility: alt text on every image, enough color contrast, labels on every form field, and everything usable with a keyboard only."
+
+**The record.** The owner ruled the outcome; the bindings are the implementation's, listed in `UIUX §5` for review on this PR (files: `state.js`, `interactions.js`, `render.js`, `boards.js`, `menus.js`, `geometry.js`, `index.html`, `styles.css`, `sw.js`, `app.js`, `The Docket/UIUX.md`, `The Docket/PRD.md`, `README.md`, `test/a11y.js`, `test/README.md`, `.github/workflows/ci.yml`). Two gaps stand: selecting several notes at once has no key, and B12's pinch-zoom block still fails WCAG 1.4.4.
+
+### B183. The site carries a Privacy Policy, Terms of Service and Cookie Notice that match what the app stores; there is no consent banner, because nothing stored needs consent (issue #511)
+Principle: Zero cognitive tax.
+`privacy.html`, `terms.html` and `cookies.html` state what the app stores, where and why, and what the web host logs. The app asks for no consent: it sets no cookie, sends nothing the reader writes, and stores only what keeps their boards, opens the app offline or repairs an update.
+
+Reason: the web host logs visitor IP addresses and the app writes to browser storage, and neither was stated on the site.
+
+The rule underneath it: the pages follow the code. A change that adds a cookie, a storage key or an outside request changes the pages in the same PR, and one that is not strictly necessary asks first.
+
+**Source:** issue #511 (owner), transcribed verbatim — https://github.com/AlastairZeved/TheBoards/issues/511: "Privacy Policy, Terms of Service, Cookie Notice that match what the site actually collects. Tell me if I need a cookie consent banner where my website visitors are." and "Every form: say what the data is used for and get consent where it's needed."
+
+**The record.** Implemented on this PR (files: `privacy.html`, `terms.html`, `cookies.html`, `legal.css`, `index.html`, `sitemap.xml`, `robots.txt`, `sw.js`, `README.md`, `test/security.js`, `test/sw-update.js`). `test/security.js` [6] fails when the shipped code opens a store the Cookie Notice does not name. No visible link inside the app ships here: where one would sit on the board is the owner's to rule.

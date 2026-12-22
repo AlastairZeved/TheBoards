@@ -556,6 +556,24 @@ html:not(.wide) #board-actions {
 }
 .board-action:active { filter: brightness(0.92); }
 
+/* The keyboard's creation controls (UIUX §12, B182): the board-action species,
+   one row above it, clipped to nothing until focused. */
+.key-action {
+  position: absolute;
+  z-index: 4;                          /* over any note it lands on, while focused */
+  left: 0;
+  bottom: calc(var(--lot-h, 122px) + 48px);
+  padding: 8px 6px;
+  border: none;
+  border-radius: 3px;
+  background: var(--frame);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px; font-weight: 600; line-height: 1.3;
+  white-space: nowrap;
+}
+.key-action:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+
 /* ---- UIUX §3.2 / PRD §6.5 Parking Lot — a section, not a box -----------
    Full-bleed with its content on the gutter: the mirror of the band at the
    other end (B47). Height follows its measured contents from a two-row
@@ -648,6 +666,7 @@ html:not(.wide) #board-actions {
   transform-origin: top left;          /* stored x,y stays truthful (UIUX §4.1) */
   z-index: 2;                          /* above anchors; DOM order = z-order */
   touch-action: none;
+  outline: none;                       /* the ring draws on .note-text (UIUX §2.7) */
 }
 /* Decoupled hit collar to the 44px floor (UIUX §6, B7): --hit is set per note
    in JS so hit·scale·renderScale ≥ 44px physical. */
@@ -1823,7 +1842,7 @@ html.desktop #board { transition: opacity var(--swap-ms) var(--ease); }
 }
 .cal-d1 { font-size: 12px; font-weight: 600; color: var(--ink-light); line-height: 1.2; }
 .cal-d2 { font-size: 9px; font-weight: 600; letter-spacing: .08em;
-  color: var(--ink-light); opacity: .55; text-transform: uppercase; }
+  color: var(--ink-light); opacity: .8; text-transform: uppercase; }   /* 4.5:1 through the far card's .74 (UIUX §12) */
 /* Every "+" is a bounded button: a visible border draws the click space
    around the glyph, centred in its box and in its row (B158). */
 .cal-add {
@@ -1833,7 +1852,7 @@ html.desktop #board { transition: opacity var(--swap-ms) var(--ease); }
   width: 28px; height: 28px;            /* one box, glyph centred in it */
   display: flex; align-items: center; justify-content: center;
   background: transparent;
-  color: var(--ink-light); opacity: .55;
+  color: var(--ink-light); opacity: .8; /* 4.5:1 through the far card's .74 (UIUX §12) */
   font: inherit; font-size: 14px; font-weight: 600; line-height: 1;
   padding: 0;
   cursor: pointer;
@@ -1842,6 +1861,7 @@ html.desktop #board { transition: opacity var(--swap-ms) var(--ease); }
 /* The day card's "+" seats under the day/date in the compartment's own
    centred column (B165); the band's "+" keeps its --cal-add-x measurement. */
 .cal-date .cal-add { margin-top: 4px; }
+#cal-band .cal-add { opacity: 1; }      /* on the water's lightest stop only full ink clears 4.5:1 */
 .cal-add:hover, .cal-add:focus-visible { opacity: 1; }
 /* Attention recedes with distance from now: today lit, the rest receded by
    scale and luminance, never icons (UIUX §3.4). */
@@ -2018,6 +2038,10 @@ html.wide .pane-card .row-cal-mark svg { width: 12px; height: 12px; }
 .lot-text:focus,
 .note-text:focus,
 .note-title:focus,
+.note:focus-visible .note-text,
+.lot-item:focus-visible,
+.cal-add:focus-visible,
+.key-action:focus,
 .board-action:focus-visible,
 .note-tb-btn:focus-visible,
 #toast button:focus-visible,
@@ -2035,7 +2059,9 @@ html.wide .pane-card .row-cal-mark svg { width: 12px; height: 12px; }
 #menu button:focus-visible,
 .board-row:focus-visible,
 .pane-card:focus-visible,
-.pane-del:focus-visible {
+.pane-del:focus-visible,
+.cat-fold:focus-visible,
+.cal-note-text:focus {
   outline: 2px solid var(--ink-light);
   outline-offset: -2px;
   box-shadow: inset 0 0 0 4px var(--ink-dark);

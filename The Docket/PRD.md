@@ -350,6 +350,8 @@ path.
 | Caret on edit | at the end (B90) | at the end (B26) |
 | Boards | full-screen list (§6.7) | always-visible rail (§6.7) |
 
+Every row has a keyboard path on both tiers (B182); the keys are `UIUX §5`.
+
 Gesture thresholds — the drag slop and the long-press beat — are `UIUX §5`
 (B29 raised the slop after ordinary taps on a foldable cancelled themselves; B5
 keeps a release under it a tap).

@@ -66,6 +66,10 @@ jobs:
       - name: security.js
         run: node test/security.js
 
+      # a11y.js drives both tiers from the keyboard alone (issue #511, B182).
+      - name: a11y.js
+        run: node test/a11y.js
+
       - name: mobile.js
         run: node test/mobile.js
 
