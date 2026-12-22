@@ -16,7 +16,6 @@ const ASSETS = [
   'boards.js',
   'privacy.html',
   'terms.html',
-  'cookies.html',
   'legal.css',
   'manifest.json',
   'fonts/MontserratAlternates-400.woff2',

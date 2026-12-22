@@ -175,9 +175,8 @@ Your data leaves the device only when you export it yourself. The site is served
 by GitHub Pages, which logs visitors' IP addresses for security.
 
 The full detail is in the
-[Privacy Policy](https://alastairzeved.github.io/TheBoards/privacy.html),
-[Terms of Service](https://alastairzeved.github.io/TheBoards/terms.html) and
-[Cookie Notice](https://alastairzeved.github.io/TheBoards/cookies.html).
+[Privacy Policy](https://alastairzeved.github.io/TheBoards/privacy.html) and
+[Terms of Service](https://alastairzeved.github.io/TheBoards/terms.html).
 
 To report a security problem, open a private
 [security advisory](https://github.com/AlastairZeved/TheBoards/security/advisories/new)
@@ -234,7 +233,7 @@ Then open <http://localhost:8000>.
 | File | Holds |
 |---|---|
 | `index.html`, `styles.css`, `manifest.json`, `sw.js` | The page, its styles, the install details and the offline service worker |
-| `privacy.html`, `terms.html`, `cookies.html`, `legal.css` | The policy pages |
+| `privacy.html`, `terms.html`, `legal.css` | The policy pages |
 | `app.js` | Start-up |
 | `state.js`, `persistence.js`, `geometry.js`, `render.js`, `interactions.js`, `menus.js`, `export.js`, `boards.js` | The app itself, split by job; [`CLAUDE.md`](CLAUDE.md) maps what each owns |
 | `test/` | The regression tests (not shipped to devices) |

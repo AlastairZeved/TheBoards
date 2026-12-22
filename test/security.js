@@ -100,7 +100,7 @@ console.log('\n[6] The policy pages match the shipped code');
 {
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const js = shipped.map(read).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/gm, '$1');
-  const pages = { 'privacy.html': read('privacy.html'), 'terms.html': read('terms.html'), 'cookies.html': read('cookies.html') };
+  const pages = { 'privacy.html': read('privacy.html'), 'terms.html': read('terms.html') };
   ok('the shipped JS sets no cookie and uses no localStorage', !/document\.cookie|cookieStore|localStorage/.test(js));
   const fetched = [...js.matchAll(/\bfetch\(([^,)]+)/g)].map((m) => m[1]);
   ok('it requests only sw.js and what the worker is asked for', fetched.length > 0 &&
@@ -109,8 +109,8 @@ console.log('\n[6] The policy pages match the shipped code');
   const dbs = [...js.matchAll(/'(boards-db[a-z-]*)'/g)].map((m) => m[1]);
   const marks = [...js.matchAll(/sessionStorage\.\w+\('([^']+)'/g)].map((m) => m[1]);
   const names = [...new Set([...dbs, ...marks, 'zeved-boards-v'])];
-  const missing = names.filter((n) => !pages['cookies.html'].includes(`<code>${n}</code>`));
-  ok('the Cookie Notice names every store the code opens', dbs.length > 0 && marks.length > 0 && !missing.length,
+  const missing = names.filter((n) => !pages['privacy.html'].includes(`<code>${n}</code>`));
+  ok('the Privacy Policy names every store the code opens', dbs.length > 0 && marks.length > 0 && !missing.length,
     missing.join(', '));
   for (const [f, html] of Object.entries(pages)) {
     ok(`${f} loads nothing from outside and runs no script`,

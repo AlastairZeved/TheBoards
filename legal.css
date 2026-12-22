@@ -1,5 +1,5 @@
-/* The policy pages (issue #511): privacy.html, terms.html, cookies.html. A reading
-   page, so it scrolls, zooms and selects, which the board's stylesheet forbids.
+/* The policy pages (issue #511): privacy.html and terms.html. A reading page, so it
+   scrolls, zooms and selects, which the board's stylesheet forbids.
    Values are the app's own (UIUX §2, UIUX §13.1). */
 @font-face {
   font-family: 'Montserrat Alternates';

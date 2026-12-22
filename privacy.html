@@ -17,7 +17,6 @@
     <nav aria-label="Policies">
       <a href="privacy.html" aria-current="page">Privacy Policy</a>
       <a href="terms.html">Terms of Service</a>
-      <a href="cookies.html">Cookie Notice</a>
     </nav>
   </header>
   <main>
@@ -32,13 +31,16 @@
     <table>
       <thead><tr><th scope="col">What</th><th scope="col">Used for</th><th scope="col">Where it is</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Boards, notes, calendar notes and reminders</th><td>Showing you your own work</td><td>Your browser’s database, on your device</td></tr>
-        <tr><th scope="row">A copy of the app’s own files</th><td>Working offline</td><td>Your browser’s cache, on your device</td></tr>
-        <tr><th scope="row">A version marker</th><td>Repairing a stuck update</td><td>Your browser’s session storage, on your device, until the tab closes</td></tr>
+        <tr><th scope="row">Boards, notes, calendar notes and reminders</th><td>Showing you your own work</td><td>Your browser’s database, on your device: <code>boards-db</code>, or <code>boards-db-embed</code> when another site shows the app</td></tr>
+        <tr><th scope="row">A copy of the app’s own files</th><td>Working offline</td><td>Your browser’s cache, on your device: <code>zeved-boards-v</code> and a number</td></tr>
+        <tr><th scope="row">A version marker</th><td>Repairing a stuck update</td><td>Your browser’s session storage, on your device, until the tab closes: <code>boards-build-mismatch</code></td></tr>
         <tr><th scope="row">Your IP address</th><td>Security, by the web host</td><td>GitHub’s logs</td></tr>
       </tbody>
     </table>
-    <p>The first three never leave your device through the app. We cannot see, recover or delete them. The <a href="cookies.html">Cookie Notice</a> lists each one by name.</p>
+    <p>The first three never leave your device through the app. We cannot see, recover or delete them.</p>
+
+    <h2>Cookies</h2>
+    <p>There are none. The app needs the first three items above to keep your boards, open offline and stay up to date. None of them track you, so there is no consent banner.</p>
 
     <h2>The web host</h2>
     <p>The app’s files are served by GitHub Pages. GitHub <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">logs and stores visitors’ IP addresses for security purposes</a>, whether or not you have a GitHub account. That happens when the app loads and when it checks for a new version of itself. GitHub is a company in the United States, and its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">Privacy Statement</a> covers what it does with those logs. We have no access to them. Where the law asks for a legal basis, it is the legitimate interest in keeping the site secure and available.</p>
