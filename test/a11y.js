@@ -1,4 +1,4 @@
-/* Keyboard and labelling contract (issue #511, B182): every note, lot, link,
+/* Keyboard and labelling contract (issue #511): every note, lot, link,
  * board and calendar act runs from keys alone, on both tiers, and every
  * editable region has a name. No mouse or touch call in this file: a pointer
  * would let a missing key path pass.

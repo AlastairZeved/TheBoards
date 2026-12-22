@@ -69,7 +69,7 @@ function pressIsInert(e) {
   // Board-action tabs (B83): same passthrough, no gesture armed and no
   // preventDefault. The row's pointer-events:none frame never reaches here, so
   // bare canvas still captures.
-  if (e.target.closest('#board-actions, .key-action')) return true;   // B182: same passthrough
+  if (e.target.closest('#board-actions, .key-action')) return true;   // issue #511: same passthrough
   // Secondary/middle presses: a right-click must reach the contextmenu listener
   // with no gesture armed. preventDefault stops the native focus of a
   // tabindexed note, whose focusin Tab-selects rule would collapse a
@@ -413,7 +413,7 @@ function createNoteAt(pt) {
   if (document.activeElement !== text) removeNoteSilently(note, node);
 }
 
-/* Where a keyboard-made note lands (B182): the first open spot on the canvas,
+/* Where a keyboard-made note lands (issue #511): the first open spot on the canvas,
    reading order, so it never opens on top of another note. A full canvas falls
    back to its top-left corner; overlap is legal (PRD §6.3). */
 function openSpot() {
@@ -1258,7 +1258,7 @@ function onFocusIn(e) {
   } else if (t.classList.contains('note')) {
     const note = noteRec(t.dataset.id);
     if (!note) return;
-    if (linkSource !== null) return;       // B182: Tab walks to the link's target
+    if (linkSource !== null) return;       // issue #511: Tab walks to the link's target
     if (state.isDesktop) {
       // Tab selects; Enter edits. Except closeMenu's focus return to the
       // right-clicked member: it must not collapse the multi-selection the menu
@@ -1267,19 +1267,19 @@ function onFocusIn(e) {
       return;
     }
     // Focus arriving from inside the note, or handed back to it, rests on the
-    // frame: re-opening the editor would trap Shift+Tab (B182).
+    // frame: re-opening the editor would trap Shift+Tab (issue #511).
     if (back || frameFocus || menuReturnFocus) { setEngaged(t); return; }
     if (note.state === 'active') editText(t.querySelector('.note-text'));
   } else if (t.classList.contains('lot-item')) {
     const item = lotRec(t.dataset.id);
     if (!item) return;
     if (state.isDesktop) { selectLot(item.id); return; }
-    if (back || frameFocus) return;        // B182, as the note branch
+    if (back || frameFocus) return;        // issue #511, as the note branch
     if (item.state === 'active') editText(t.querySelector('.lot-text'));
   }
 }
 
-/* --- 8.6 Keyboard (B182, UIUX §5) ------------------------------------------
+/* --- 8.6 Keyboard (issue #511, UIUX §5) -----------------------------------------
    Everything the pointer grammar does to a note, for the note whose FRAME holds
    focus. Both tiers: a phone or tablet can carry a keyboard, and a zoomed
    desktop window is the mobile tier. */
@@ -1367,14 +1367,14 @@ function onKeyDown(e) {
   const at = document.activeElement;
   const onFrame = at && at.matches('.note, .lot-item');
   if (e.key === 'Tab' || (!isEditing(at) && (e.key === 'Enter' || e.key === ' '))) keyNav = true;
-  // Undo from anywhere while its toast is up: 5s is too short to Tab to it (B182).
+  // Undo from anywhere while its toast is up: 5s is too short to Tab to it (issue #511).
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' &&
       el.toast.dataset.mode === 'undo' && !isEditing(at)) {
     e.preventDefault();
     el.toast.querySelector('button').click();
     return;
   }
-  // An armed link's target is the focused note (B91, B182).
+  // An armed link's target is the focused note (B91, issue #511).
   if (linkSource !== null && e.key === 'Enter' && onFrame && noteRec(at.dataset.id)) {
     e.preventDefault();
     if (e.repeat) return;                    // the Enter that chose Link, still held
@@ -1393,7 +1393,7 @@ function onKeyDown(e) {
   // While a link is armed (B91) Escape cancels and every other key is inert; no
   // selection exists to act on, and this must win over the grammar.
   if (linkSource !== null) { if (e.key === 'Escape') clearLink(); return; }
-  // The lot row's buttons act through the recognizer, which no key reaches (B182).
+  // The lot row's buttons act through the recognizer, which no key reaches (issue #511).
   if ((e.key === 'Enter' || e.key === ' ') && at && at.matches('.sel-btn')) {
     e.preventDefault();
     if (!e.repeat) tapLotButton({ node: at });
@@ -1469,7 +1469,7 @@ export function registerInteractions() {
   document.addEventListener('keydown', onKeyDown);
   document.addEventListener('pointerdown', () => { keyNav = false; }, true);
 
-  // Native clicks (Enter, Space, or a screen reader's activate), B182.
+  // Native clicks (Enter, Space, or a screen reader's activate), issue #511.
   el.keyNote.addEventListener('click', () => { keyNav = true; createNoteAt(openSpot()); });
   el.keyLot.addEventListener('click', () => { keyNav = true; createLotItem(); });
 

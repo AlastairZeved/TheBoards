@@ -231,7 +231,7 @@ export function registerMenus() {
     if (e.repeat) e.preventDefault();
   });
 
-  // Shift+F10 opens the menu from keydown (B182) and focuses its first item; an
+  // Shift+F10 opens the menu from keydown (issue #511) and focuses its first item; an
   // engine that still fires contextmenu would raise the native menu over ours.
   el.menu.addEventListener('contextmenu', (ev) => ev.preventDefault());
 

@@ -556,7 +556,7 @@ html:not(.wide) #board-actions {
 }
 .board-action:active { filter: brightness(0.92); }
 
-/* The keyboard's creation controls (UIUX §12, B182): the board-action species,
+/* The keyboard's creation controls (UIUX §12, issue #511): the board-action species,
    one row above it, clipped to nothing until focused. */
 .key-action {
   position: absolute;

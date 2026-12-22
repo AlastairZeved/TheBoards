@@ -94,7 +94,7 @@ console.log('\n[5] sw.js — the cache namespace');
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 ok("CACHE is version-stamped as zeved-boards-v*", /const CACHE = 'zeved-boards-v\d+'/.test(sw));
 
-// [6] The policy pages (issue #511, B183) say what the code does. A new storage
+// [6] The policy pages (issue #511) say what the code does. A new storage
 //     key, cookie or outside request fails here until the pages say so too.
 console.log('\n[6] The policy pages match the shipped code');
 {

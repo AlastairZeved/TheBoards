@@ -1232,7 +1232,7 @@ desktop code path.
 | Caret on edit | at the end (B90 — was the touch point, B14) | at the end (B26) |
 | Boards | Parking Lot grid + category panel | collapsible rail |
 
-**The keyboard** (B182) — both tiers, on whatever holds focus:
+**The keyboard** (issue #511) — both tiers, on whatever holds focus:
 
 | Focus on | Key | Does |
 |---|---|---|
@@ -1609,7 +1609,7 @@ a test can prove.
 - Truncation is always indicated (§10).
 - The desktop rail is hidden from assistive technology off-desktop.
 - Every act a pointer can do to a note, a Parking Lot line, a link, a board or a
-  calendar note has a key (B182); §5's keyboard table lists them. One exception:
+  calendar note has a key (issue #511); §5's keyboard table lists them. One exception:
   selecting several notes at once is a pointer shortcut, and each act on a set is
   reachable one note at a time.
 - Every editable region and every button has an accessible name. A note and a
@@ -1624,7 +1624,7 @@ a test can prove.
   phone calendar. The picker and the category panel take focus when a key
   opened them.
 - Known exception: the board page blocks browser pinch-zoom (B12), which WCAG
-  1.4.4 asks for. The policy pages (B183) do not.
+  1.4.4 asks for. The policy pages (issue #511) do not.
 - `prefers-reduced-motion: reduce` kills all motion (§8).
 - Touch targets meet §6.
 

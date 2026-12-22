@@ -401,7 +401,7 @@ function attachBoardCardGestures(card, row, b, opts) {
     else if (!spent && opts.onTap) opts.onTap();   // swap: instant (B81)
   });
   card.addEventListener('pointercancel', () => { down = false; dragging = false; clearDrag(); });
-  // The keyboard's half (B182). detail 0 = Enter, Space or a screen reader's
+  // The keyboard's half (issue #511). detail 0 = Enter, Space or a screen reader's
   // activate; a pointer's click arrives with detail > 0 and pointerup owns it.
   card.addEventListener('click', (e) => { if (e.detail === 0 && opts.onTap) opts.onTap(); });
   card.addEventListener('keydown', async (e) => {
@@ -634,7 +634,7 @@ async function showCat(cat) {
   requestAnimationFrame(() => {
     if (!listOpen || catView !== cat) return;
     el.listView.classList.add('show');
-    if (keyNav) (el.listRows.querySelector('.board-row') || el.listRows.querySelector('.cat-add')).focus();   // B182
+    if (keyNav) (el.listRows.querySelector('.board-row') || el.listRows.querySelector('.cat-add')).focus();   // issue #511
   });
 }
 /* Mobile only (B74, B119): an overlay over #lot at its --lot-h. It never
@@ -645,7 +645,7 @@ function openLotMenu() {
   buildCatButtons(el.lotMenu);
   el.lotMenu.hidden = false;
   el.lot.classList.add('menu-open');
-  if (keyNav) el.lotMenu.firstElementChild.focus();        // B182
+  if (keyNav) el.lotMenu.firstElementChild.focus();        // issue #511
 }
 function closeLotMenu() {
   if (!lotMenuOpen) return;
@@ -784,7 +784,7 @@ export function showCal() {
   // Wide uses the standing rail (B99); mobile the pushed full view (B95).
   if (state.isWide) { showCalRail(); return; }
   state.calOpen = true;
-  el.boardView.inert = true;               // covered: focus must not walk behind it (B182)
+  el.boardView.inert = true;               // covered: focus must not walk behind it (issue #511)
   closeLotMenu();
   hideListView();
   listOpen = false; catView = null;
@@ -1009,7 +1009,7 @@ export function renderCal() {
 /* The expanded face's one painter, synchronous on a store read: addCalNote
    calls it directly so the new block is in the DOM when its editor arms. */
 function paintCal(all) {
-  // The repaint replaces every control; the keyboard's place is put back (B182).
+  // The repaint replaces every control; the keyboard's place is put back (issue #511).
   const a = document.activeElement;
   const held = a && a.matches('.mo-cell, .mo-nav, .cal-add') && el.calView.contains(a)
     ? a.getAttribute('aria-label') : null;
@@ -1055,7 +1055,7 @@ function seatCalAdds() {
    event (B179): its commit syncs that date's Requirements mirror. */
 
 let calDayNotePage = {};             // day.key -> page
-let calReturn = null;                // square a keyboard commit goes back to (B182)
+let calReturn = null;                // square a keyboard commit goes back to (issue #511)
 
 const CAL_NOTE_PER_DAY = 3;
 const CAL_FUTURE_DAYS = 30;
@@ -1129,7 +1129,7 @@ function renderCalDayNotes(zone, day, recs) {
     }
     zone.textContent = '';
     zone.appendChild(row);
-    if (dir !== undefined) {                 // the pressed arrow was replaced (B182)
+    if (dir !== undefined) {                 // the pressed arrow was replaced (issue #511)
       const navs = row.querySelectorAll('.cal-notes-nav');
       (navs[dir].hidden ? navs[1 - dir] : navs[dir]).focus();
     }
@@ -1181,7 +1181,7 @@ function makeCalNote(rec) {
   body.setAttribute('tabindex', '0');
   body.setAttribute('aria-label',
     COPY.calNoteName + rec.day.slice(5).replace('-', '/'));
-  body.addEventListener('keydown', (e) => {          // Enter edits, as on a note (B182)
+  body.addEventListener('keydown', (e) => {          // Enter edits, as on a note (issue #511)
     if (e.key !== 'Enter' || e.repeat || body.hasAttribute('contenteditable')) return;
     e.preventDefault();
     e.stopImmediatePropagation();
