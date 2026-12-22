@@ -105,6 +105,12 @@ async function board(page, tier) {
     await page.evaluate(() => state.current.links.length === 1));
   await page.waitForTimeout(450);
 
+  for (const [sel, name, key] of [['.note-tb-highlight', 'highlights', 'highlighted'], ['.note-clock', 'reminds', 'reminder']]) {
+    await tabTo(page, sel);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(450);
+    ok(`${tier}: the toolbar ${name} a note`, (await notes(page)).some((n) => n[key] === true));
+  }
   await tabTo(page, '.note-tb-complete');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(450);          // the drop-guard (B81)
@@ -136,6 +142,13 @@ async function calendar(page, tier) {
   await page.waitForTimeout(400);
   ok(`${tier}: Enter edits it again`, await page.evaluate(async () =>
     (await idbGetAll()).some((r) => r.next === 'dentist!')));
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  ok(`${tier}: emptying a calendar note deletes it and rests on its day's +`, await page.evaluate(async () =>
+    !(await idbGetAll()).some((r) => r.next === 'dentist!') && document.activeElement.matches('#cal-band-add')), await at(page));
   ok(`${tier}: Tab reaches the month's next arrow`, await tabTo(page, '.mo-nav[aria-label="Next month"]', 'Tab', 160));
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
@@ -161,6 +174,11 @@ run(async () => {
     ok('desktop: Alt+Down moves a board to the next category and keeps focus',
       await page.evaluate((i) => catOf(state.current) === 'unsorted' && document.activeElement.dataset.id === i, id),
       await page.evaluate(() => catOf(state.current)));
+    await tabTo(page, '.cat-add');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(600);
+    ok('desktop: Enter on New board creates and opens one',
+      await page.evaluate((i) => state.current.id !== i, id));
     await tabTo(page, '#cal-rail');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(400);

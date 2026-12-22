@@ -122,12 +122,13 @@ keys act on whatever is focused:
 | A note | `+` or `-` | Make it bigger or smaller |
 | A note, a Parking Lot line or a calendar note | `Enter` | Edit it |
 | A note or a Parking Lot line | `Delete` | Delete it |
+| A calendar note you are typing in, with its text cleared | `Enter` | Delete it |
 | A note or a board card | `Shift` + `F10` | Open its menu |
 | Another note, after choosing **Link** | `Enter` | Link the two |
 | Any button, menu item or board card | `Enter` | Press it: complete, highlight, remind, copy, open a board |
 | A board card on the rail | `Alt` + `↑` or `↓` | Move the board to the next group |
 | Anything you are typing in | `Esc` | Finish |
-| Anywhere, while **Undo** shows | `Ctrl` + `Z` (`Cmd` + `Z` on a Mac) | Undo |
+| Anywhere but a note you are typing in, while **Undo** shows | `Ctrl` + `Z` (`Cmd` + `Z` on a Mac) | Undo |
 
 On a phone or tablet layout, `Tab` opens a note for typing straight away. Press
 `Esc` first, then use the note's other keys.

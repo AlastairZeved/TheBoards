@@ -1031,11 +1031,13 @@ function paintCal(all) {
   }
   renderCalMonth();
   seatCalAdds();
-  const again = calReturn
-    ? [...el.calView.querySelectorAll('.cal-note')].find((n) => n.dataset.id === calReturn)
-    : held && [...el.calView.querySelectorAll('.mo-cell, .mo-nav, .cal-add')]
-      .find((n) => n.getAttribute('aria-label') === held);
-  if (again) (calReturn ? again.firstElementChild : again).focus();
+  // A square emptied by key is gone (B8): its day's "+" takes the focus.
+  const back = calReturn &&
+    [...el.calView.querySelectorAll('.cal-note')].find((n) => n.dataset.id === calReturn.id);
+  const want = calReturn ? COPY.calAddNote + ' ' + calReturn.day.slice(5).replace('-', '/') : held;
+  const again = back ? back.firstElementChild : want && [...el.calView.querySelectorAll('.mo-cell, .mo-nav, .cal-add')]
+      .find((n) => n.getAttribute('aria-label') === want);
+  if (again) again.focus();
   calReturn = null;
 }
 
@@ -1248,7 +1250,7 @@ function startCalNoteEdit(block, rec) {
   body.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== 'Escape') return;
     e.preventDefault();
-    if (keyNav) calReturn = rec.id;
+    if (keyNav) calReturn = rec;
     body.blur();
   });
 }

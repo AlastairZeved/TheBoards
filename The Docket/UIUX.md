@@ -1246,10 +1246,13 @@ desktop code path.
 | a note's toolbar button | `Enter` | completes or restores, highlights, reminds, deletes (§4.5) |
 | a Parking Lot line's button, desktop | `Enter` | completes or restores, copies, deletes, as the pointer's row does |
 | a board card | `Enter` | opens the board |
+| a category's `New board` | `Enter` | creates a board there and opens it |
+| a day's `+` in the calendar | `Enter` | adds a calendar note and opens its editor |
+| a calendar note's editor, emptied | `Enter` or `Esc` | deletes the note; focus goes to that day's `+` |
 | a menu item or board action | `Enter` | copies, titles or links a note; exports or deletes a board |
 | a board card on the rail | `Alt` + `↑` / `↓` | moves the board one category |
 | an open editor | `Esc` | commits; focus returns to its note, line or calendar note. On phone and tablet `Tab` onto an active note or line opens its editor, so `Esc` comes before that note's other keys |
-| anywhere, while the Undo toast is up | `Ctrl`/`Cmd` + `Z` | undoes |
+| anywhere but an open editor, while the Undo toast is up | `Ctrl`/`Cmd` + `Z` | undoes |
 
 `MOVE_THRESHOLD = 16px` of slop before a drag begins or a long-press cancels
 (B29). `LONGPRESS_MS = 500`; any release before that with movement under
