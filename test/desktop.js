@@ -5,10 +5,7 @@ const path = require('path');
 // Point at a specific Chromium with CHROMIUM_PATH; otherwise Playwright's own.
 
 
-// B108's morning landing owns boot: every load lands on today's linked board.
-// reopen() puts the board under test back on the sheet after a reload — by id
-// (a board that was already open) or by title (a seeded fixture, which boot's
-// old most-recent rule used to open on its own).
+// reopen() puts the board under test back on the sheet after a reload (by id or title).
 async function reopen(page, idOrTitle) {
   await page.reload();
   await page.waitForTimeout(600);
@@ -124,9 +121,7 @@ run(async () => {
       }));
       ok('and the tab flips its label to Restore', await page.evaluate(() =>
         document.querySelector('.note-tb-complete').getAttribute('aria-label') === 'Restore'));
-      // Keyboard operability (B84, UIUX §12): focus the tab and press Enter — it
-      // must RESTORE (activate the tab), not edit the note underneath. The removed
-      // note menu used to be the only keyboard route to Complete/Highlight/Copy.
+      // Keyboard operability (B84, UIUX §12): Enter on a focused tab activates it without editing the note.
       await page.waitForTimeout(500);                    // clear the re-fire guard
       await page.evaluate(() => document.querySelector('.note.selected .note-tb-complete').focus());
       await page.keyboard.press('Enter');
@@ -264,11 +259,7 @@ run(async () => {
     ok('title card top is open', geo.titleBorderTop === '0px', geo.titleBorderTop);
     ok('title card is framed on the other three sides',
       geo.titleBorderLeft === '2px', geo.titleBorderLeft);
-    // B47 (supersedes B35/B38's gutter inset): both rules run the full width
-    // of the sheet, and the band sizes to its tallest zone from a two-line
-    // floor — 14 + 2 x 19.5 + 8 = 61 on this blank board. B76 (issue #111)
-    // dropped B54's label term (+ 16.9 + 10): the label now hangs below the
-    // rule as a tab, so it no longer budgets height above it.
+    // B47: both rules run the full width; the band sizes to its tallest zone from a two-line floor (14 + 2×19.5 + 8 = 61). B76: the label hangs below the rule.
     ok('band rule runs full width (B47)', geo.ruleL === '0px', geo.ruleL);
     ok('band rule sits at the two-line floor, y=61 (B47/B76)', geo.ruleT === '61px', geo.ruleT);
     // Screen space, so the 8px logical gap arrives scaled — assert the ordering.
@@ -276,9 +267,7 @@ run(async () => {
       geo.zoneGap[0] < geo.zoneGap[1] && geo.zoneGap[2] < geo.zoneGap[3],
       JSON.stringify(geo.zoneGap));
     ok('Components and Requirements zones match', geo.comp === geo.req, geo.comp + ' / ' + geo.req);
-    // The lot sizes to its rows from a two-row floor (B47, UIUX §3.2): empty,
-    // this board draws the same two-row shelf — 34 + 2 x 44 = 122. B37's
-    // three-row budget survives only as the ceiling a filled lot can reach.
+    // The lot sizes to its rows from a two-row floor (B47, UIUX §3.2): 34 + 2×44 = 122; half the sheet is the ceiling (B37).
     ok('empty lot draws the two-row floor, 122px (B47)', geo.lotH === '122px', geo.lotH);
     ok('lot is full-bleed; its content keeps the gutter (UIUX §3.2)', geo.lotL === '0px', geo.lotL);
     // Issue #53 (B39): no predetermined cap — a long sentence wraps only at
@@ -306,9 +295,7 @@ run(async () => {
   console.log('\n[D9] Export a board to PDF (issue #43)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
-    // Seed through the app's own persistence rather than the UI: this test is
-    // about the file, and driving twenty gestures to build a fixture would only
-    // re-test D2-D7. Reload so the rail draws from storage.
+    // Seed through persistence: this test is about the file; reload so the rail draws from storage.
     await page.evaluate(async () => {
       const rec = newBoardRecord();
       rec.title = 'Export fixture';
@@ -434,10 +421,7 @@ run(async () => {
     await expandRail(page);
     await page.click('.board-cat[data-cat="unsorted"] .cat-add');
     await page.waitForTimeout(700);
-    // Straight into `current`, with no time for the debounced save to land —
-    // this is the stale-snapshot case the rail's closure would otherwise hit.
-    // The husk rides along to prove the export's B8 sweep works on a copy:
-    // renderBoard has already run, so nothing else is going to remove it.
+    // Straight into current before the debounced save lands (the stale-snapshot case); the husk proves export's B8 sweep works on a copy.
     await page.evaluate(() => {
       state.current.notes.push(
         { id: 'u1', text: 'UNSAVEDEDIT', x: 200, y: 400, rw: 900, rh: 1000, scale: 1, state: 'active' },
@@ -512,16 +496,7 @@ run(async () => {
   console.log('\n[D12] Notes shrink with the frame they were written in — no overlap (issue #57)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
-    // Two notes side by side on an 1800-unit frame, wide enough that at this
-    // window's LOGICAL_W (~1267) constant-size rendering would slide the first
-    // across the second — the reported bug. Homothetic rendering scales width
-    // by the same ratio as x, so what was adjacent stays adjacent. 21 W's, not
-    // 25: the count is calibrated in the face the app speaks, and B50's
-    // Montserrat Alternates sets a wider W than system-ui did (~20.3px at
-    // 17px), so 25 of them ran to ~508 authored units — overlapping h2 at 500
-    // before the law under test was even in play. 21 keeps the fixture clear
-    // (≈454 < 500), exactly as 25-not-30 kept it clear when issue #53 removed
-    // the 405 cap.
+    // Two notes on an 1800-unit frame: homothetic rendering keeps adjacent notes adjacent (21 W's keeps the fixture clear at 500).
     await page.evaluate(async () => {
       const rec = newBoardRecord();
       rec.title = 'Homothetic fixture';
@@ -576,14 +551,7 @@ run(async () => {
       document.querySelector('[data-id="g1"]').getBoundingClientRect().width);
     ok('visual width unchanged across the grab (<1px)',
       Math.abs(after - before.w) < 1, before.w + ' -> ' + after);
-    // rebaseNote folded the similarity ratio (B64): scale becomes old·k,
-    // rw/rh where the grab is stamped. At 1440x900 with B99's standing
-    // calendar rail and B118's collapsed All-Boards face (boot default), the
-    // LIVE frame is the two 40px faces — LOGICAL_W = (1440-40-40)/0.9 =
-    // 1511.11 — so k = min(lw/384, 1000/846) ≈ 1.182 (the height binds). But
-    // R6's discipline is mirrored (B118): the grab stamps the RESTING frame —
-    // the room the board returns to on expand — (1440-300-40)/0.9 = 1222.22,
-    // exactly as a cal-squeeze grab stamps the unsqueezed frame.
+    // rebaseNote folds the similarity ratio (B64) at grab. At 1440×900 the heavy-collapsed frame is 1511.11 (k ≈ 1.182), and the grab stamps the RESTING frame 1222.22 (R6/B118).
     const lw = (1440 - 40 - 40) / 0.9;        // the live frame: both faces collapsed
     const resting = (1440 - 300 - 40) / 0.9;  // the room the board returns to on expand
     const k = Math.min(lw / 384, 1000 / 846);
@@ -657,9 +625,7 @@ run(async () => {
        heads[2] === 'Learning' && heads[3] === 'Ideas',
        JSON.stringify(heads));
 
-    // B67 seeds the first-run board 'todo', so an empty database opens blue on
-    // the app's own kind of board instead of defaulting into Notes. B108 adds
-    // the morning day board to the store — a second To-Do record, legitimately.
+    // B67 seeds the first-run board 'todo'; B108 adds the morning day board.
     ok('the first-run board is seeded To-Do and wears the blue ladder (B67)',
       await page.evaluate(async () => {
         const all = await idbGetAll();
@@ -670,11 +636,7 @@ run(async () => {
           document.querySelectorAll('.board-cat[data-cat="todo"] .pane-card').length === 2;
       }));
 
-    // A board created from a section's own control lands in that section, and
-    // the write is explicit now (issue #88): category + catStamp on the record.
-    // Two of them, because `newBoardIn` opens what it makes and the drag below
-    // needs an inactive card to pick up — the first-run board used to supply
-    // one from this section, and since B67 it sits in To-Do instead.
+    // A board created from a section's control lands in that section (category + catStamp, issue #88); two, so the drag has an inactive card.
     await page.click('.board-cat[data-cat="unsorted"] .cat-add');
     await page.waitForTimeout(700);
     await page.click('.board-cat[data-cat="unsorted"] .cat-add');
@@ -689,10 +651,7 @@ run(async () => {
       return rec.category === 'unsorted' && typeof rec.catStamp === 'number';
     }));
 
-    // B67 (issue #96): the board's whole ladder rotates with its type. This is
-    // the RENDERED pin — test/tokens.js reads the stylesheet's text, and only a
-    // real browser can say the cascade actually reaches the page. The control
-    // above just made and opened a Note board, so the scene is violet.
+    // B67: the board's ladder rotates with its type; this is the rendered pin (the control above opened a Note board, violet).
     const scene = await page.evaluate(() => {
       const g = e => getComputedStyle(e);
       return {
@@ -775,9 +734,7 @@ run(async () => {
       return b.dataset.cat === 'unsorted' && getComputedStyle(b).backgroundColor === 'rgb(12, 5, 18)';
     }));
 
-    // Overflow pages, never scrolls: seed 12 more boards into Unsorted, and
-    // two into Idea so no section collapses (B68) — a collapsed Idea would
-    // hand its slots to the others and could page the overflow away.
+    // Overflow pages, never scrolls: 12 boards in Unsorted and 2 in Idea so no section collapses (B68).
     await page.evaluate(async () => {
       for (let i = 0; i < 12; i++) {
         const r = newBoardRecord();
@@ -862,10 +819,8 @@ run(async () => {
     s = await unState();
     ok('first returns to page 1', s.ind === '1/' + pages && s.first === p0.first, s.ind);
 
-    // ---- most recently updated first (issue #97, B69) --------------------
-    // The rail and the list share one comparator, so this is the same law as
-    // test/mobile.js [19]: last touch orders a section, and the order is
-    // total — two builds of the same records slice the same page.
+    // ---- most recently updated first (issue #97, B69) ---
+    // Rail and list share one comparator (as mobile [19]): last touch orders a section, totally.
     const unSorted = () => page.evaluate(async () => {
       const all = await idbGetAll();
       return all.map(b => (state.current && b.id === state.current.id) ? state.current : b)
@@ -882,9 +837,7 @@ run(async () => {
        order0.length >= 3 && order0.join(',') === (await unSorted()).join(',') &&
        shown0.join(',') === (await unShown()).join(','), order0.join(','));
 
-    // Swap to a card that is on the page and is not already first, then edit
-    // the board it opens. The swap alone must NOT reorder anything: leaving a
-    // board is not updating it, so swapBoard's flush stamps nothing (B69).
+    // Swap to a non-first card, then edit it: the swap alone must not reorder (swapBoard's flush stamps nothing, B69).
     const leaving = await page.evaluate(() => state.current.id);
     const stampOf = (id) => page.evaluate((i) => idbGet(i).then(r => r.updatedAt), id);
     const leftStamp = await stampOf(leaving);
@@ -967,9 +920,7 @@ run(async () => {
       await idbPut(rec);
     });
     await reopen(page, 'Edge fixture');
-    // The invariant B39 asserts: screen wrap width ≡ export wrap width, both
-    // (rw − x)/scale in authored units. e1 is cap-bound, so min(natural, cap)
-    // is the cap itself on both sides and the two must agree exactly.
+    // B39: screen wrap width ≡ export wrap width, both (rw − x)/scale; e1 is cap-bound.
     const m = await page.evaluate(() => {
       const note = state.current.notes.find(n => n.id === 'e1');
       const node = document.querySelector('[data-id="e1"]');
@@ -1013,10 +964,7 @@ run(async () => {
       const rec = newBoardRecord();
       rec.title = 'Centre fixture';
       rec.notes = [
-        // Cap-bound at (900-300)/1 = 600 authored units; the \n makes
-        // CENTERPIN a deliberately short line inside that wide frame. Its
-        // trailing spaces must NOT count toward the centring: pre-wrap hangs
-        // them on screen, and the export measures the line without them.
+        // Cap-bound at (900-300)/1 = 600; trailing spaces do not count toward centring (B62).
         { id: 'c1', text: 'CENTERPIN  \nThe quick brown fox jumps over the lazy '
             + 'dog while the cat watches from the window and the dog barks at '
             + 'the mailman who hurries past the gate before the rain starts',
@@ -1027,9 +975,7 @@ run(async () => {
     await reopen(page, 'Centre fixture');
     ok('.note-text computes text-align: center', await page.evaluate(() =>
       getComputedStyle(document.querySelector('[data-id="c1"] .note-text')).textAlign === 'center'));
-    // Where the stream must put the short line: left content edge + half the
-    // slack, in note-local units (the note's cm makes its Tm x box-local).
-    // Measured on the trimmed line — the hanging trailing spaces are not text.
+    // Where the short line must land: left content edge + half the slack, measured on the trimmed line.
     const exp = await page.evaluate(() => {
       const g = EXPORT_GEO;
       const note = state.current.notes.find(n => n.id === 'c1');
@@ -1140,10 +1086,7 @@ run(async () => {
        Math.abs(d1.x - d2.x) < 1 && Math.abs(d1.y - d2.y) < 1, JSON.stringify({ d1, d2 }));
     ok('and the delta is the drag (~60px)', d1.x > 45 && d1.x < 75, JSON.stringify(d1));
 
-    // Right-click a note now opens its Copy · Link menu (B91; B114) — the relational plane,
-    // separate from the multi-selection's state actions on the primary's toolbar.
-    // It must not disturb the selection; Escape dismisses it before the toolbar
-    // test below.
+    // Right-click opens the note's Copy · Link menu (B91, B114) without disturbing the selection.
     const m1 = await rectOf('one');
     await page.mouse.click(m1.cx, m1.cy, { button: 'right' });
     await page.waitForTimeout(150);
@@ -1166,9 +1109,7 @@ run(async () => {
       return { x: r.x + r.width / 2, y: r.y + r.height / 2, label: b.getAttribute('aria-label') };
     }, cls);
 
-    // Highlight → both members wash amber, not the third; the tab flips its label;
-    // toggling clears them (issue #105, B71). The label is singular — the tab tracks
-    // the primary's state and acts on the set (the sel-btn's "primary keys" grammar).
+    // Highlight → both members wash amber; tab label tracks the primary (issue #105, B71).
     let hb = await primaryBtn('note-tb-highlight');
     ok('the primary toolbar offers Highlight', !!hb);
     await page.mouse.click(hb.x, hb.y);
@@ -1212,9 +1153,7 @@ run(async () => {
       JSON.stringify(state.current.notes.map(n => n.text)) === JSON.stringify(want), origTexts),
       JSON.stringify(origTexts));
 
-    // Complete runs on the whole selection from the primary's toolbar; Copy
-    // does the same from the primary's note menu (B114) — right-click the
-    // primary and the menu's Copy joins the selection, primary first.
+    // Complete and Copy run on the whole selection from the primary's toolbar/menu (B114).
     const s1 = await rectOf('one');
     await page.mouse.click(s1.cx, s1.cy);
     await page.waitForTimeout(100);
@@ -1251,10 +1190,7 @@ run(async () => {
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
     await expandRail(page);
-    // Every section holds something, so every section draws its whole grid —
-    // head, control, cards, pager — which is what this scenario measures. (An
-    // empty one collapses to its head row under B68.) Note Boards is seeded
-    // past the budget so the pager row is under test.
+    // Every section holds something so the full grid draws; Boards is seeded past the budget.
     await page.evaluate(async () => {
       const put = async (cat, n, tag) => {
         for (let i = 0; i < n; i++) {
@@ -1401,9 +1337,7 @@ run(async () => {
        geo.collarBottom === '0px' && parseFloat(geo.collarTop) <= 0,
        JSON.stringify([geo.collarTop, geo.collarBottom]));
 
-    // Export is now a choice (B92): the tab opens the PDF · JSON menu anchored
-    // at the tab; the PDF leaf commits — a file leaves the device. The
-    // recognizer never sees any of these clicks, so no note lands under them.
+    // Export is a choice (B92): the tab opens the PDF · JSON menu; PDF leaves the device.
     const before = await noteCount(page);
     await page.mouse.click(geo.exp.x, geo.exp.y);
     await page.waitForTimeout(250);
@@ -1427,12 +1361,7 @@ run(async () => {
     // B100: the All-boards flow is gone from desktop — no tab, no picker, no
     // #list-view. The left rail (D20's surface) is the all-boards surface.
 
-    // Right-click on a note opens its Copy · Link menu (B91; Copy first, B114) —
-    // the ONLY menu a right-click can still open on the board (B92): an anchor, the canvas, or
-    // the lot keeps the browser's own menu / opens nothing.
-    // B108 lands boot on the day board; this grammar (Link alone, B91) is a
-    // plain-board contract — a manual add on a linked board carries the two
-    // re-homing options (B108). Swap to a plain board first.
+    // Right-click opens the note's Copy · Link menu (B91, B114); swap to a plain board first (B108 lands boot on the day board).
     await page.evaluate(async () => {
       const b = (await idbGetAll()).find(r => r.title !== undefined && !r.cal);
       if (b && b.id !== state.current.id) swapBoard(b.id);
@@ -1452,9 +1381,7 @@ run(async () => {
     await page.waitForTimeout(150);
     ok('Escape dismisses the Link menu', await page.evaluate(() =>
        document.querySelector('#menu').hidden !== false && linkSource === null));
-    // The anchor route is gone (B92): a right-click on the title anchor must
-    // NOT open the app menu — the browser's own menu shows instead. (The rail's
-    // board-card menu, B24, is a different element and stays.)
+    // The anchor route is gone (B92): right-click on the title anchor keeps the native menu.
     const anchorPt = await page.evaluate(() => {
       const r = document.querySelector('#anchor-title').getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -1483,10 +1410,7 @@ run(async () => {
     await page.waitForTimeout(300);
     ok('Delete on a focused tab does not destroy the selected note underneath',
        (await noteCount(page)) === noteBefore, String(noteBefore));
-    // The native click fires per Enter keydown, so a HELD Enter on the Export
-    // tab would export again and again (commitAction only rate-limits to
-    // ACTION_DELAY). The guard leaves the first Enter to activate and drops the
-    // repeat by preventing its default, so no synthesized click follows (B83).
+    // A held Enter on the Export tab must not export repeatedly (B83).
     const repeat = await page.evaluate(() => {
       const btn = document.querySelector('#action-export');
       btn.focus();
@@ -1511,16 +1435,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D21b. JSON backup: full-fidelity export, merge-import, bad file -----
-  // (issue #140, B92; payload v2 per B123 — issue #231) Export writes every
-  // board under the app tag — links ride along, calendar events ride their own
-  // `calendarEvents` array. Import merges: a board whose id exists is
-  // overwritten by the file's copy, new ids are added, boards and events the
-  // file never mentions survive. A v1 file's events (which v1 swept into
-  // `boards`) are salvaged. A file that is not the app's shape writes nothing
-  // and says so. An event is a square (B179): the import writes each incoming
-  // event as the square it converts to, the days it lands on re-sync their
-  // boards, and importing the same file twice adds nothing.
+  // ---- D21b. JSON backup: full-fidelity export, merge-import, bad file ---
+  // Export writes boards (links included) and calendarEvents; import overwrites existing ids, adds new ones, salvages v1 events, and converts events to squares (B92, B123, B179).
   console.log('\n[D21b] JSON backup round-trip (issue #140, B92; v2 payload, B123; events arrive as squares, B179)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
@@ -1621,9 +1537,7 @@ run(async () => {
        JSON.stringify(after.overwritten && after.overwritten.title));
     ok('the merge is exact: nothing lost, nothing duplicated', after.count === countBefore + 1,
        String(after.count) + ' vs ' + countBefore);
-    // Re-pinned deliberately for issue #484 (B179): the squares are the events,
-    // so the file's `cev1` lands as the square it converts to (no event record
-    // is written) and keeps its text and date.
+    // Re-pinned for #484 (B179): the file's cev1 lands as its square, text and date intact.
     ok('the calendar event survived the v2 import round-trip as a square on its date (B179)',
        !after.ev && after.evSquares.length === 1 && after.evSquares[0].next === 'BACKUP EVENT' &&
        after.evSquares[0].day === '2026-09-16' && after.evSquares[0].rem === '',
@@ -1634,12 +1548,7 @@ run(async () => {
     ok('catStamp survives board import unchanged', after.overwritten.catStamp === 12345,
        String(after.overwritten && after.overwritten.catStamp));
 
-    // The same file again: an event's square has a deterministic id (the
-    // device's own copy converted to it, the file's copy overwrote it), so a
-    // second import adds nothing. A change event needs a changed file list and
-    // the input is cleared only when the import tab is tapped (menus.js), so the
-    // test clears it as that tap would; the first import's notice is hidden
-    // first, and its coming back proves the second import ran to the end.
+    // Importing the same file again adds nothing (deterministic square id); the test clears the input as a menu tap would.
     await page.evaluate(() => {
       hideToast();
       document.getElementById('import-file').value = '';
@@ -1694,9 +1603,7 @@ run(async () => {
       return !!r && r.rem === 'legacy day text' && r.next === 'kept' && r.day === '2026-09-18';
     }));
 
-    // B123's v1 salvage: a pre-v2 file whose exporter swept events into
-    // `boards` imports with its events salvaged — the reporter's restore
-    // keeps every event. Coercion is checked field by field.
+    // B123's v1 salvage: a v1 file whose events sit in boards still imports its events.
     const v1Path = path.join(os.tmpdir(), 'boards-import-v1.json');
     fs.writeFileSync(v1Path, JSON.stringify({
       app: 'the-boards', version: 1, exportedAt: '2026-09-16T12:00:00.000Z',
@@ -1729,9 +1636,7 @@ run(async () => {
     });
     ok('v1 salvage: the file\'s board imports as a board', !!salv.board && salv.board.title === 'V1 BOARD',
        JSON.stringify(salv.board || {}));
-    // Re-pinned deliberately for issue #484 (B179): the squares are the events,
-    // so a salvaged v1 event is restored as the square it converts to (its id
-    // carries the base-36 createdAt, 5), not as an event record.
+    // Re-pinned for #484 (B179): a salvaged v1 event restores as its square.
     ok('v1 salvage: the event record swept into boards is restored as a square on its date (B179)',
        !!salv.sq1 && salv.sq1.next === 'salvaged one' && salv.sq1.day === '2026-10-01',
        JSON.stringify(salv.sq1 || {}));
@@ -1773,14 +1678,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D22. B100 on desktop: no All-boards tab, no picker, no drill ----------
-  // Desktop's All-boards tab is retired (issue #157, B100): the left rail (B24)
-  // already lists every category with every board. There is no way to push
-  // {v:'list'} or {v:'cat'} on desktop — the board-action and calendar buttons
-  // are display:none and their handlers guard — so #list-view can never show.
-  // A stray list-state landing (a restored old-build history) heals to the
-  // board. [11b2] in mobile.js pins the tablet picker, which DID move to the
-  // lot-grid; mobile [19] pins the mobile one.
+  // ---- D22. B100 on desktop: no All-boards tab, no picker, no drill ---
+  // Desktop's All-boards tab is retired (B100): the rail lists every category; a stray list-state landing heals.
   console.log('\n[D22] B100: desktop has no All-boards surface — the rail is it (issue #157)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
@@ -1829,11 +1728,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D-link. Note linking (issue #142, B91) ------------------------------
-  // Right-click a note → its Copy · Link menu (B114) → click Link → click
-  // another note draws the
-  // line; the completing click does NOT select the target; the line sits below
-  // notes and is click-through; the link persists and reaches the PDF.
+  // ---- D-link. Note linking (issue #142, B91) ---
+  // Right-click → Link → click another note draws the line; the target isn't selected; the line is click-through and reaches the PDF.
   console.log('\n[D-link] Note linking: right-click → Link → click target (issue #142, B91)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
@@ -1891,11 +1787,7 @@ run(async () => {
     ok('the link persists across reload', (await links()) === 1, 'links=' + await links());
     ok('and its line redraws', (await lines()) === 1, 'lines=' + await lines());
 
-    // The link reaches the PDF through the REAL export path (issue #407): the
-    // menu → PDF leaf → download, and the page-1 stream carries one more stroke
-    // than the same board unlinked. This drives exportBoardPdf — which builds
-    // the cleaned `rec` the bug dropped links from — not buildBoardPdf directly,
-    // so the assertion covers the rec, not just the render.
+    // The link reaches the PDF through exportBoardPdf (issue #407), covering the cleaned rec.
     const strokes = (s) => (s.match(/[\n ]S[\n ]/g) || []).length;
     const unlinked = await page.evaluate(() => {
       const dec = (o) => typeof o === 'string' ? o : new TextDecoder('latin1').decode(o);
@@ -1957,9 +1849,7 @@ run(async () => {
     });
     await reopen(page, 'Migrate alpha');
 
-    // The adoption is render-silent by construction: expected stored values are
-    // exactly what the legacy branch rendered — x on the width ratio, y through
-    // LEGACY_H with the clamp — computed here from the live frame constants.
+    // Adoption is render-silent: stored values equal what the legacy branch rendered.
     const got = await page.evaluate(() => {
       const all = idbGetAll().then((recs) => {
         const a = recs.find((r) => r.title === 'Migrate alpha');
@@ -2025,15 +1915,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D24. an existing day-note square is editable in place (issue #152,
-  // B97, re-pinned on the #363/#365 surface) ----------------------------------
-  // The desktop twin of [25], now against the ONE-zone orange square INSIDE
-  // the day card: tap a .cal-note, its editor opens focused with the caret at
-  // the end (B90 pattern); Enter ends the entry and commits `next` (the one
-  // zone writes next; `rem` stays stored-but-unread, #323); a commit that
-  // leaves the visible text empty discards the record and the block, whatever
-  // the hidden `rem` holds (B8, B180); a tap inside the open editor does not
-  // re-arm or steal the caret (B81).
+  // ---- D24. an existing day-note square is editable in place (issue #152, B97) ---
+  // Tap a .cal-note to edit it in place; Enter commits next; an empty commit discards the record (B8, B180); a tap inside the open editor does not re-arm (B81).
   console.log('\n[D24] Calendar: tap an existing day-note square edits it in place (issue #152, B97, #363/#365)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
@@ -2082,10 +1965,7 @@ run(async () => {
           .find(n => n.querySelector('.cal-note-text').textContent === 'renew tags!')
           .querySelector('.cal-note-text').textContent === 'renew tags!'));
 
-    // A second tap inside the open editor must NOT re-arm or move the caret.
-    // (The tap lands on the square's left strip — later siblings paint over
-    // the right part of a square on the desktop panel, so the left edge is
-    // the square's own hit area.)
+    // A tap inside the open editor must not re-arm or move the caret (aim at the square's left strip).
     const again = await page.evaluate(() => {
       const n = [...document.querySelectorAll('#cal-today-board .cal-note')]
         .find(x => x.querySelector('.cal-note-text').textContent === 'renew tags!');
@@ -2120,9 +2000,7 @@ run(async () => {
     ok('the square left edit mode after the commit',
       after.editorsLeft === 0, JSON.stringify(after.editorsLeft));
 
-    // B8, B180: a commit leaving the visible text empty discards, whatever the
-    // hidden `rem` holds. The rem-bearing square (d24b, empty `next`) goes,
-    // its old title with it; the truly-empty square (d24c) goes too.
+    // B8/B180: an empty commit discards, even with a hidden rem; both seeded squares go.
     const b2 = await page.evaluate(() => {
       const n = [...document.querySelectorAll('#cal-today-board .cal-note')]
         .find(x => x.querySelector('.cal-note-text').textContent === '');
@@ -2165,23 +2043,12 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D25. the mirror writes through both ways (issue #154, B106) ---------
-  // Board-side: editing a span line updates the square record (B179: the
-  // day-note squares ARE the events, so the write-through is verified at
-  // RECORD level and on the calendar's own today body); deleting a span line
-  // deletes the square and resyncs; hand lines below the span are never
-  // touched; board additions stay hand lines.
+  // ---- D25. the mirror writes through both ways (issue #154, B106) ---
+  // Board-side: editing a span line updates the square (record-level); deleting it deletes the square; hand lines stay; additions stay hand lines.
   console.log('\n[D25] Mirror: board-side Requirements edits write through (issue #154, B106; B179)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
-    // Seed the linked pair, then reboot onto it — an empty boot made its own
-    // board, so the house seed→reload pattern applies. The first boot also
-    // auto-creates today's linked To Do (B107/B108); seeding a SECOND board
-    // linked to the same day made calBoardOf's pick depend on IDB key order
-    // (uuid ids), so the morning lifecycle could land on the wrong board and
-    // its syncMirror could rebuild the span in random square order. Start from
-    // a clean store: exactly one linked pair, squares ordered by id (rem-a1 <
-    // rem-a2: square order IS id order).
+    // Seed one clean linked pair and reboot onto it; squares order by id (rem-a1 < rem-a2).
     await page.evaluate(async () => {
       for (const r of await idbGetAll()) await idbDelete(r.id);
       const key = calKey(new Date());
@@ -2194,15 +2061,7 @@ run(async () => {
     });
     // Reboot onto the seeded store — an empty boot made its own board.
     await page.reload();
-    // B108's morning lifecycle runs after boot's own render, and with the
-    // board already open its swapBoard early-returns — nothing re-renders
-    // after it. Wait for the landed state instead of a fixed 600ms, so the
-    // race fails loud (timeout) instead of editing mid-lifecycle.
-    // Re-pinned deliberately for issue #393: the anchor's READ state renders
-    // the mirror's span lines as squares (paintRequirementsRead), so the plain
-    // textContent pin could no longer hold. The read state now pins the
-    // squares themselves (the record-level write-through pins below are
-    // unchanged: they read the store, not the DOM).
+    // Wait for the landed state rather than a fixed delay; the read state pins the mirrored squares (#393).
     await page.waitForFunction(() =>
       state.current && state.current.title === '09/02/26 To Do' &&
       state.current.cal && state.current.requirements ===
@@ -2307,13 +2166,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D25b. the sibling surface repaints while ALREADY showing (issue #305)
-  // The D25 blind spot: its assertions only read a surface AFTER navigating to
-  // it, which is the exact shape that hid this bug — the desktop panel never
-  // navigates, so a stale read there never happened. These blocks assert the
-  // ALREADY-VISIBLE surface updates in place, no navigation, in both
-  // directions. With the repaint reverted each block FAILS on its first
-  // assertion (verified on this branch).
+  // ---- D25b. the sibling surface repaints while ALREADY showing (issue #305) ---
+  // Assert both directions update the already-visible surface in place, no navigation.
   console.log('\n[D25b] Sync repaints the sibling surface already on screen (issue #305; B179)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
@@ -2329,9 +2183,7 @@ run(async () => {
       await idbPut({ id: 'rem-a2', rem: '', next: 'mirror two', day: key });
     });
     await page.reload();
-    // Re-pinned deliberately for issue #393 (same as D25): the anchor's read
-    // state renders the mirror's span as squares, so the plain textContent
-    // pin could no longer hold — pin the squares instead.
+    // Re-pinned for #393: pin the rendered squares, not plain textContent.
     await page.waitForFunction(() =>
       state.current && state.current.title === '09/02/26 To Do' &&
       state.current.cal && state.current.requirements ===
@@ -2343,12 +2195,7 @@ run(async () => {
     await page.click('#cal-rail');
     await page.waitForTimeout(400);
 
-    // Block 1 (board → calendar): commit a Requirements edit with the panel
-    // already showing; the SQUARE RECORD must write through, and the calendar's
-    // today body must repaint it in place, WITHOUT any navigation.
-    // Re-pinned deliberately for issue #484 (B179): the squares are the events,
-    // so the write-through lands on the day-note records and the today body
-    // shows it.
+    // Block 1 (board → calendar): Requirements commit with the panel open writes through and repaints the today body in place (B179).
     await page.evaluate(() => document.getElementById('anchor-requirements').focus());
     await page.evaluate(() => {
       document.getElementById('anchor-requirements').textContent =
@@ -2373,10 +2220,7 @@ run(async () => {
          document.getElementById('cal-view').classList.contains('panel') &&
          !document.getElementById('cal-rail').hidden === false));
 
-    // Block 2 (calendar → board): commit a square add through the band's "+"
-    // with the anchor already showing beside the panel; the new square is in
-    // the DOM immediately (paintCal is synchronous, issue #363) and its commit
-    // joins the visible board's mirror, repainted in place (B179).
+    // Block 2 (calendar → board): a square added through the band's "+" joins the visible board's mirror and repaints in place (B179).
     const plus = await page.evaluate(() => {
       const r = document.getElementById('cal-band-add').getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -2400,9 +2244,7 @@ run(async () => {
          return all.some(r => r.next === 'D25B square' && r.rem === '' &&
            r.day === calKey(new Date()));
        }));
-    // Re-pinned deliberately for issue #393: the anchor's READ state renders
-    // the mirror's span as squares, so the plain textContent pin could no
-    // longer hold — pin the squares' own texts and the hand line instead.
+    // Re-pinned for #393: pin the squares' texts and the hand line.
     const anchorRead = await page.evaluate(() => {
       const anchor = document.getElementById('anchor-requirements');
       const sqs = [...anchor.querySelectorAll('.req-square')].map(n => n.textContent);
@@ -2417,9 +2259,7 @@ run(async () => {
        await page.evaluate(() =>
          document.getElementById('anchor-requirements').classList.contains('filled')));
 
-    // Blocks 3 and 4 (calendar → board, edit and delete): tap a today-body
-    // square with the real mouse, change its text, blur; the visible chips and
-    // the board record follow the square, no navigation.
+    // Blocks 3 and 4 (calendar → board, edit and delete): chips and the board record follow the square, no navigation.
     const tapSquare = async (text) => {
       const box = await page.evaluate((t) => {
         const n = [...document.querySelectorAll('#cal-today-board .cal-note')]
@@ -2511,20 +2351,12 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D25c. old events become squares at boot (issue #484, B179) ------------
-  // The squares ARE the events, so a store written before the merge still holds
-  // event records the mirror no longer reads. The launch converts each one,
-  // once, into a square on its date whose id sorts ahead of every app-made
-  // square: the chips already on a board keep their places, the date's native
-  // squares join after them, hand lines stay last, and a past board is not
-  // rewritten (its NEXT write finds the chip's square). A second launch finds
-  // nothing left to convert.
+  // ---- D25c. old events become squares at boot (issue #484, B179) ---
+  // A pre-merge store's event records convert once into squares whose ids sort ahead of app-made squares; a second launch finds nothing to convert.
   console.log('\n[D25c] Old events become squares at boot; every chip stays put (issue #484, B179)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
-    // A pre-merge store, clean first (the first boot made today's own board,
-    // see D25): today's synced board and its event, a native square on the same
-    // date, yesterday's board and its event.
+    // A pre-merge store: today's synced board and event, a native square, yesterday's board and event.
     const seed = await page.evaluate(async () => {
       for (const r of await idbGetAll()) await idbDelete(r.id);
       const key = calKey(new Date());
@@ -2543,11 +2375,7 @@ run(async () => {
       await idbPut(yb); await idbPut(ye);
       return { key, yk, b: b.id, yb: yb.id, e: e.id };
     });
-    // The landed state: boot is on today's board and no event record is left.
-    // A timeout is the failure (the launch never converted), not a stale read.
-    // waitForFunction does not await a promise its predicate returns (a promise
-    // is truthy), so the store read parks its answer on the window and the
-    // predicate stays synchronous.
+    // Wait for the landed state; waitForFunction parks the store answer on window so the predicate stays synchronous.
     const launched = () => page.waitForFunction(() => {
       if (!state.current || state.current.cal !== calKey(new Date())) return false;
       idbGetAll().then((all) => {
@@ -2598,10 +2426,7 @@ run(async () => {
        JSON.stringify({ reloaded: { req: reloaded.req, calReq: reloaded.calReq, n: reloaded.squareCount },
                         got: { req: got.req, calReq: got.calReq, n: got.squareCount } }));
 
-    // The point of converting: the NEXT write on a past board keeps its chip.
-    // Editing yesterday's hand lines runs the write-through, which reads the
-    // date's squares; the converted square is the span's line. Unconverted, the
-    // span line would pair with no square and the write would drop it.
+    // Next write on a past board keeps its converted chip (it is the span's line).
     await page.evaluate((id) => swapBoard(id), seed.yb);
     await page.waitForTimeout(700);                   // SWAP_MS + render
     await page.evaluate(() => document.getElementById('anchor-requirements').focus());
@@ -2620,17 +2445,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D25d. the merged mirror's edges (issue #484, B179) --------------------
-  // The squares ARE the events; three edges of the merge:
-  //   1. a board that was never synced (no `calReq`) gets its squares ON TOP of
-  //      the lines it already holds — every one of them is the reader's hand;
-  //   2. a square added while ANOTHER board is open lands on its own date's
-  //      board record and leaves the open board alone;
-  //   3. a board-side edit never reaches a square beyond the board's own span
-  //      (a past board whose date gained a square after its last sync), and
-  //      deleting one of its hand lines never splices such a square in;
-  //   4. a square is ONE mirror line: a pasted two-line square mirrors as a
-  //      single line, however many times its date re-syncs.
+  // ---- D25d. the merged mirror's edges (issue #484, B179) ---
+  // Edges: a never-synced board gets squares on top of its hand lines; a square added while another board is open lands on its own date; a board edit never reaches beyond its span; a two-line square mirrors as one line.
   console.log('\n[D25d] Edges of the merged mirror (issue #484, B179)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
@@ -2724,10 +2540,7 @@ run(async () => {
        got.e3.next === 'y two' && got.e4.next === 'y three',
        JSON.stringify({ y: got.y.requirements, calReq: got.y.calReq, e3: got.e3.next, e4: got.e4.next }));
 
-    // 5. A pasted two-line square is still ONE mirror line (B179). Seed one on
-    // today's date, re-sync the date twice with unchanged calendar commits: the
-    // board holds a single "p1 p2" line for it, the span counts one line per
-    // square, and the second sync changes nothing.
+    // 5. A pasted two-line square is one mirror line (B179); re-sync changes nothing.
     await page.evaluate(() => idbPut({ id: 'rem-e5', rem: '', next: 'p1\np2', day: calKey(new Date()) }));
     await page.click('#cal-rail');
     await page.waitForTimeout(400);
@@ -2767,10 +2580,7 @@ run(async () => {
        got.t.requirements === 'first square\np1 p2\nfrom elsewhere\nhand only EDITED',
        JSON.stringify({ e5: got.e5.next, req: got.t.requirements, calReq: got.t.calReq }));
 
-    // 6. The squares are the only marker (B179): today holds squares, yet the
-    // rail dot stays dim. Go Back only while the panel is open (a second one
-    // would pop history); the wait lets any lighting pass of the rail's render
-    // land before the read.
+    // 6. The squares are the only marker (B179): today holds squares, the rail dot stays dim.
     await page.evaluate(() => { if (state.calExpanded) document.getElementById('cal-back').click(); });
     await page.waitForTimeout(400);
     const dot = await page.evaluate(async () => {
@@ -2790,18 +2600,12 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D25e. the launch sync redraws the open board (issue #484, B179) --------
-  // The board open at boot can be today's own. The launch sync then rewrites it
-  // in place and swapBoard returns early for it, so the launch itself redraws
-  // it: the screen shows the mirror's chips, never the pre-sync text. An edit
-  // commits against the model; a stale screen would write that text through
-  // over the squares (the first square overwritten, the second deleted).
+  // ---- D25e. the launch sync redraws the open board (issue #484, B179) ---
+  // The launch sync rewrites the open board in place, so it must redraw it (a stale screen would write text over the squares).
   console.log('\n[D25e] The launch sync redraws today\'s board when boot opened it (issue #484, B179)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
-    // Today's linked board is the only board, so boot opens it. It last synced
-    // with an empty span (calReq 0) and holds one hand line; its date holds two
-    // squares the launch sync puts on top.
+    // Today's linked board is the only board; it holds one hand line and two squares land on top.
     await page.evaluate(async () => {
       for (const r of await idbGetAll()) await idbDelete(r.id);
       const key = calKey(new Date());
@@ -2850,13 +2654,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D25f. an untouched stale span line never overwrites its square (issue #499, B181)
-  // Pins the B181 transition. v165 mirrored a square whose whole text is a bare
-  // YYYY-MM-DD date as '' (its squareText hid the date), and the launch syncs
-  // today alone, so a past board still holds that '' line (D25c: a past board
-  // is not rewritten). Its next Requirements commit edits only a hand line; the
-  // untouched '' line is not an edit (B106), so it must never write over the
-  // square: the square keeps its date and the board heals from it.
+  // ---- D25f. an untouched stale span line never overwrites its square (issue #499, B181) ---
+  // Pins B181: a past board's stale '' span line is not an edit (B106), so it never overwrites its square; the board heals from the square.
   console.log('\n[D25f] An untouched stale span line never overwrites its square (issue #499, B181)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
@@ -2958,9 +2757,7 @@ run(async () => {
       const offx = parseFloat(getComputedStyle(document.getElementById('board')).getPropertyValue('--offx'));
       return Math.abs(offx - 300) < 0.5 && Math.abs(window.LOGICAL_W - (1440 - 300 - 40) / 0.9) < 1;
     }));
-    // B151 (issue #353): the pane's exit control sits at the pane's
-    // BOTTOM-RIGHT corner (B134's seat stands) and reads `Go Back`, text
-    // alone — B135's mirrored arrow retires with the rename.
+    // B151: the pane's Go Back control sits at the bottom-right, text alone.
     ok('the pane\'s exit control sits at the pane\'s bottom-right corner, reading `Go Back` text-only — no arrow glyph (issue #353, B151)',
       await page.evaluate(() => {
         const p = document.getElementById('pane'), b = document.getElementById('pane-collapse');
@@ -3016,14 +2813,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D27. B119 on tablet: the All tab retires, wide's one All-boards
-  // surface is the rail -----------------------------------------------
-  // B119 (issue #212) widens B100's hide from html.desktop to html.wide, so
-  // the tab dies on tablet too (the rail is already the all-boards menu
-  // there, B96/B118). The calendar panel's #cal-boards retires the same way:
-  // hide and click guard widen isDesktop → isWide. Below 744px nothing
-  // changes: mobile keeps the tab (B74's picker entry) and its four-tab row —
-  // mobile.js pins that surface.
+  // ---- D27. B119 on tablet: the All tab retires; wide's one All-boards surface is the rail ---
+  // B119 widens B100's hide to html.wide; below 744px mobile keeps the tab (B74).
   console.log("\n[D27] B119: the All tab retires on tablet — the rail is wide's one All-boards surface (issue #212)");
   {
     // Tablet fixture: 800px is TABLET_MQ (≥744) without DESKTOP_MQ (≥1024).
@@ -3145,9 +2936,7 @@ run(async () => {
     });
     ok('the toolbar sits flush at the bottom edge, centred, a scaling child (B120)',
        tb && tb.flush && tb.centred && tb.child && tb.within, JSON.stringify(tb));
-    // Issue #298 ruling: the row NEVER sits inside the card. Near the sheet
-    // bottom the note itself is raised so the flush-below seat fits — zero
-    // overlap with the note's text rect, still centred.
+    // Issue #298 ruling: the row never sits inside the card; near the sheet bottom the note is raised.
     const seat = await page.evaluate(async () => {
       state.current.notes[0].y = LOGICAL_H - 30;
       renderBoard();
@@ -3165,9 +2954,7 @@ run(async () => {
     });
     ok('near the sheet bottom the note is raised so the row sits flush below, never over the text (issue #298)',
        seat.flush && seat.centred && seat.noTextOverlap && seat.raised && seat.withinSheet, JSON.stringify(seat));
-    // Stale-class coverage (issue #298): the frame changes AFTER the row is
-    // shown — the seat must be re-derived from the new frame, never kept from
-    // the old one. Shrink, then re-assert the geometry.
+    // Stale-class coverage (issue #298): shrink the frame after the row is shown, then re-assert the geometry.
     const stale = await page.evaluate(async () => {
       const n0 = state.current.notes[0];
       n0.y = LOGICAL_H - 30;             // re-plant near the bottom of the new frame
@@ -3209,15 +2996,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D29. B137 (issue #286): the tablet rail is a one-open accordion, and
-  // catPageCap measures the surface showing --------------------------------
-  // Two halves, one branch. (1) The defect: catPageCap branched on
-  // state.isDesktop, so on tablet it measured the retired hidden #list-rows
-  // (clientHeight 0) and clamped the 300px rail to the mobile drill's
-  // 3-column count. It must measure #pane-cards whenever wide renders it.
-  // (2) Ruling C: on tablet all four sections boot folded, exactly one
-  // expands at a time, the expanded section shows its boards before a pager
-  // turn. Desktop's rail and the mobile drill are untouched.
+  // ---- D29. B137 (issue #286): the tablet rail is a one-open accordion, and catPageCap measures the surface showing ---
+  // (1) catPageCap must measure #pane-cards on tablet, not hidden #list-rows; (2) on tablet all four sections boot folded, one open at a time.
   console.log('\n[D29] B137 (issue #286): tablet accordion + capacity measures #pane-cards');
   {
     // Issue #286's seed: 10 To-Do / 4 Notes / 2 Learning / 12 Ideas.
@@ -3295,9 +3075,7 @@ run(async () => {
     ok('no page errors (tablet accordion)', errors.length === 0, errors.join(' | '));
     await ctx.close();
 
-    // (b) Capacity derives from #pane-cards' height on tablet: at a fixed
-    // 904px width, 2000px of height MUST buy more boards than 846px (the
-    // #286 table's probe — the old hidden-#list-rows measurement never moved).
+    // (b) Capacity derives from #pane-cards' height on tablet: more height buys more boards.
     const capAt = async (w, h) => {
       const c = await browser.newContext({ viewport: { width: w, height: h } });
       const p = await c.newPage();
@@ -3345,14 +3123,8 @@ run(async () => {
     await mctx.close();
   }
 
-  // ---- D30. The All Boards card + rail card read the pinned linked-board
-  // pair, not the superseded stored title (issue #303) ---------------------
-  // B133 pinned the linked board's title at the board seat only; the card
-  // seats (desktop rail, drilled list) still showed the stored
-  // 'MM/DD/YY To Do' string or nothing. The fix lives in fillRowContent —
-  // one branch, every card surface. Expected text is derived from the
-  // record's own cal key (never a hard-coded date), so this survives
-  // midnight.
+  // ---- D30. The All Boards card + rail card read the pinned linked-board pair, not the stored title (issue #303) ---
+  // B133 pinned the title at the board seat; fillRowContent covers every card surface too.
   console.log('\n[D30] Card seats read the pinned linked-board pair (issue #303)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
@@ -3407,14 +3179,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D31. Mobile drilled card at ≤360px: the date rides the .row-date
-  // line (issue #303, owner ruling Option 2) -------------------------------
-  // PR #306's fix clipped the colon-joined pair to "Today's To Do…" at
-  // ≤360px (two-line clamp, LIST_CARD_H frozen at 76). The ruling: the
-  // title is the NAME only on mobile; the board's cal date rides the
-  // existing .row-date line ahead of the standing Last Updated stamp.
-  // These assertions test what is ON SCREEN (computed display + bounding
-  // boxes), not merely the DOM — the gap that let PR #306 pass QA green.
+  // ---- D31. Mobile drilled card at ≤360px: the date rides .row-date (issue #303, Option 2) ---
+  // On mobile the title is the NAME only; the cal date rides .row-date ahead of the stamp. Assertions check computed display + boxes.
   console.log('\n[D31] Mobile card ≤360px: name-only title, date on the .row-date line (issue #303)');
   {
     for (const W of [320, 344, 360]) {
@@ -3521,19 +3287,8 @@ run(async () => {
     await dctx.close();
   }
 
-  // ---- D32. Issue #307: the B82 'Last Updated:' stamp is dropped on the
-  // mobile card only — the cal date carries the .row-date line alone
-  // (owner ruling: "Kill the Last Updated stamp for mobile only. B82
-  // survives for desktop."). The spill it fixes: the joined date+stamp
-  // string wrapped to 3–4 lines in the 72–85px mobile column and painted
-  // past the card's bottom edge (overflow: visible, margin-top: auto).
-  // Assertions are ON-SCREEN (computed display + bounding boxes), and the
-  // width band is swept — the spill held at +3px all the way to 384px,
-  // clearing only at 390, so 375/384 are asserted explicitly.
-  // Not tested here: the desktop drilled-category .board-row surface (a
-  // desktop row renders .row-last-updated by default — no mobile rule
-  // applies); covered by the mobile-hide assertion being scoped to
-  // html:not(.desktop) and by the desktop assertions below.
+  // ---- D32. Issue #307: the B82 'Last Updated' stamp is dropped on the mobile card only ---
+  // The cal date carries .row-date alone on mobile; assertions are on-screen across the narrow widths (375/384).
   console.log('\\n[D32] Mobile card: cal date alone on the .row-date line, B82 stamp not painted (issue #307)');
   {
     for (const W of [320, 344, 360, 375, 384, 390]) {
@@ -3566,9 +3321,7 @@ run(async () => {
         const lu = card.querySelector('.row-last-updated');
         const boardDate = card.querySelector('.row-board-date');
         const cr = card.getBoundingClientRect(), dr = dateEl.getBoundingClientRect();
-        // Painted text = the text of the children the engine actually renders
-        // (display !== 'none'). innerText has been observed to include hidden
-        // text on this engine — it is not evidence.
+        // Painted text = text of children the engine actually renders (display !== 'none').
         const visible = [...dateEl.children]
           .filter(c => getComputedStyle(c).display !== 'none')
           .map(c => c.textContent).join('');
@@ -3603,9 +3356,7 @@ run(async () => {
       await ctx.close();
     }
 
-    // Desktop and tablet unchanged (1440×900 desktop, 1024×800 desktop,
-    // 820×1180 tablet): B82 survives — the stamp span is painted, the rail
-    // title keeps the colon-joined pair, .row-board-date stays hidden.
+    // Desktop and tablet unchanged (1440×900, 1024×800, 820×1180): B82 survives.
     for (const VP of [{ width: 1440, height: 900 }, { width: 1024, height: 800 }, { width: 820, height: 1180 }]) {
       const ctx = await browser.newContext({ viewport: VP });
       const page = await ctx.newPage();
@@ -3652,22 +3403,14 @@ run(async () => {
     }
   }
 
-  // ---- D33. a created day-note square can be re-edited (issue #304,
-  // re-pinned on the #363 surface) --------------------------------------------
-  // The bug's shape survives the surface change: a block born from the add
-  // path must carry the same listeners as the render path's blocks, or it
-  // opens its editor exactly once and is read-only afterwards. The fix makes
-  // addCalNote's paintCal the ONE birthplace; both paths use it. This block
-  // drives the real UI: tap .cal-add, type, commit, tap away, tap the square
-  // again — the editor must reopen with the text intact.
+  // ---- D33. a created day-note square can be re-edited (issue #304) ---
+  // A square born from the add path carries the same listeners as the render path; addCalNote paints synchronously so the editor arms.
   console.log('\n[D33] Calendar: a day-note square created this session re-opens its editor (issue #304, #363)');
   {
     const { ctx, page, errors } = await newDesktopPage(browser);
     await page.evaluate(() => document.getElementById('cal-rail').click());
     await page.waitForTimeout(400);
-    // Create through the real add control on today's day card (index 0, the
-    // same card future-event.js addresses). addCalNote paints synchronously
-    // (capture precedes structure, §1.1): the editor is in the DOM on arrival.
+    // Create through the real add control on today's day card; the editor is in the DOM on arrival.
     const at = await page.evaluate(() => {
       const r = document.getElementById('cal-band-add').getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -3690,10 +3433,7 @@ run(async () => {
     });
     ok('the commit persisted the day-note record with the card\'s day field',
       !!rec.rec && rec.rec.rem === '' && rec.dayOk, JSON.stringify(rec));
-    // Tap away onto the day card's inert date column — a blur with no
-    // editor consequence. Issue #397 (B165) seats the day's "+" at the
-    // BOTTOM of that column, under the date lines, so the tap aims at the
-    // date text above it — the column's centre is the button's now.
+    // Tap away onto the day card's inert date column (the "+" sits at its bottom, B165).
     const dc = await page.evaluate(() => {
       const r = document.querySelector('.cal-day .cal-date').getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + 8 };
@@ -3741,15 +3481,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- D34. The desktop calendar panel carries the per-day square blocks,
-  // the pager, and the seating (issues #334, re-pinned under #363/B153) -------
-  // #363 deleted the top section (#cal-frame/#cal-notes) and moved the
-  // squares INTO each day card: three per day, the card's own "+" to the
-  // right, a ‹/› pager beyond three, the day head at the 15px title-card type.
-  // The #334 seating invariant is unchanged: the last day row's bottom sits
-  // on the month view's top. Each viewport is a FRESH context —
-  // scheduleEnvironment tears the expanded panel down on a width flip, so
-  // resizing one page would not measure what a user sees.
+  // ---- D34. The desktop calendar panel carries the per-day square blocks, the pager, and the seating (issues #334, #363/B153) ---
+  // Squares live inside each day card: three per day, the card's "+" and ‹/› pager beyond three; the last day row sits on the month view's top.
   console.log('\n[D34] The desktop panel carries the per-day squares, the pager, the 15px title-card head, and the week view seated on the month view (issues #334, #363)');
   for (const [w, h] of [[1440, 900], [1366, 768], [1280, 720]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h } });

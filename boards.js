@@ -1,4 +1,4 @@
-/* --- 11. Board list + routing -------------------------------------------- */
+/* --- 11. Board list + routing --- */
 import {
   BOARD_CATS, CAT_SEC_GAP, CE, COPY, GRID_ORDER, GLYPH, LEAVE_MS,
   LIST_CARD_COLS, LIST_CARD_H, LIST_CAT_ROW, LONGPRESS_MS, MOVE_THRESHOLD,
@@ -15,29 +15,21 @@ import { commitAction, hideToast, leave, showUndo, undoTimer } from './interacti
 import { buildMenu, closeMenu, menuPoint, syncBoardActions } from './menus.js';
 import { exportBoardPdf } from './export.js';
 
-/* Two-level navigation (B74). `listOpen` covers both levels; `catView` is the
-   drilled category (level 2) or null at the picker (level 1); `lotMenuOpen`
-   is mobile only (the picker is the lot turned into a grid). History carries
-   {v:'list'} / {v:'cat',cat} so back goes drill -> picker -> board (B9). */
+/* Two-level navigation (B74): listOpen covers both levels; catView is the drilled category or null at the picker; lotMenuOpen is mobile only. History carries {v:'list'}/{v:'cat',cat} (B9). */
 export let listOpen = false;
 export let catView = null;
 export let lotMenuOpen = false;
 
-// Creation order, newest first; the id tiebreak keeps equal-millisecond
-// creates stable. Only catOrder's final tiebreak (B69), not a listing order.
+// Creation order, newest first; id tiebreak keeps equal-ms creates stable (catOrder's final tiebreak, B69).
 const boardOrder = (a, b) => (b.createdAt - a.createdAt) ||
   (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
-// Shared card content: title, then a "Last Updated" line on every card (B82;
-// hidden on the mobile drilled row, B140), read from updatedAt (floored to
-// createdAt). Both skins share this shape.
+// Shared card content: title, then Last Updated line (B82; hidden on mobile drilled row, B140).
 function fillRowContent(node, b) {
   node.textContent = '';
   const titled = !!(b.title && b.title.trim().length);
   const title = document.createElement('span'); title.className = 'row-title';
-  // The title is the pinned NAME plus .row-title-date, which CSS hides on the
-  // mobile drilled row (B140): a colon-joined pair clips at <=360px, so the
-  // date rides .row-date (LIST_CARD_H stays 76).
+  // Title is pinned NAME plus .row-title-date (CSS hides it on the mobile drilled row, B140); the date rides .row-date.
   if (b.cal) {
     title.textContent = LINKED_TITLE;
     const td = document.createElement('span'); td.className = 'row-title-date';
@@ -48,8 +40,7 @@ function fillRowContent(node, b) {
   else { title.textContent = COPY.untitled; title.classList.add('untitled'); }
   node.appendChild(title);
   const date = document.createElement('span'); date.className = 'row-date';
-  // The stamp gets its own span so mobile CSS can hide it (a text node can't
-  // be); no middot, which would dangle once hidden.
+  // The stamp needs its own span so mobile CSS can hide it.
   if (b.cal) {
     const bd = document.createElement('span'); bd.className = 'row-board-date';
     bd.textContent = linkedDate(b.cal);
@@ -69,22 +60,15 @@ function fillRowContent(node, b) {
   }
 }
 
-/* Category lists, order and fallback live in state.js; only the copy map is
-   here. */
+/* Category lists, order and fallback live in state.js. */
 export { BOARD_CATS, GRID_ORDER, catOf, calMD, calDayName, eventsOf };
 const CAT_COPY = { todo: 'catTodo', idea: 'catIdea', unsorted: 'catUnsorted', learning: 'catLearning' };
-/* In-category order is last touch, newest first (B69): the later of updatedAt
-   (saveNow) and catStamp (drop/create), floored at createdAt. Read-site
-   defaulted (B21), so no migration. boardOrder makes the sort total, or cards
-   could swap slots between renders. */
+/* In-category order is last touch, newest first (B69); boardOrder makes the sort total. */
 const touchedAt = (b) =>
   Math.max(b.updatedAt || 0, b.catStamp || 0, b.createdAt || 0);
 export const catOrder = (a, b) => (touchedAt(b) - touchedAt(a)) || boardOrder(a, b);
 
-/* Overflow turns pages, never scrolls. Page state is per-category and shared
-   by rail and list (never on screen together); each render clamps it.
-   catCap / catFilled are the last render's budget and fill; applyLayout
-   compares both. */
+/* Overflow turns pages, never scrolls; page state is per category, closured by render. */
 const boardUi = {
   catPage: Object.fromEntries(BOARD_CATS.map((cat) => [cat, 0])),
   catCap: 0,                           // 0 = never rendered; the capacity check waits
@@ -93,12 +77,9 @@ const boardUi = {
 };
 let dragCancel = null;                       // live card-drag teardown, if any
 
-/* The per-page card budget, measured, never a constant (B42, B68). `filled` =
-   drawn sections holding a board (empty ones collapse to their head, B68);
-   `drawn` = sections on the surface (four on the rail, 1 on a drill, B74). */
+/* The per-page card budget, measured, never a constant (B42, B68). filled = sections holding a board; drawn = sections on the surface. */
 export function catPageCap(filled, drawn) {
-  // Measure the surface showing: wide (tablet too, B96) is #pane-cards, else
-  // #list-rows. A hidden host (clientHeight 0) is never a measuring surface.
+  // Measure the surface showing: wide is #pane-cards, else #list-rows.
   const wide = state.isWide;
   const host = wide ? el.paneCards : el.listRows;
   if (!host) return 1;
@@ -106,17 +87,13 @@ export function catPageCap(filled, drawn) {
   const head = wide ? PANE_CAT_HEAD : LIST_CAT_ROW;
   const pager = wide ? PANE_PAGER_H : LIST_CAT_ROW;
   const n = Math.max(1, Math.min(total, filled | 0));
-  // Content box, not clientHeight: the list's bottom padding sits inside it and
-  // is most of a card.
+  // Content box, not clientHeight: the list's bottom padding sits inside it.
   const cs = getComputedStyle(host);
   const avail = host.clientHeight
     - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
     - CAT_SEC_GAP * (total - 1)
     - head * (total - n);                      // collapsed: head row only
-  // Whole rows per populated section (head above, pager below, B63). The pager
-  // slot is reserved even when hidden, so the budget can't flap between one and
-  // many pages. Capacity = rows x columns, so the pager counts cards (B42).
-  // Both surfaces budget against the one B82 card height.
+  // Whole rows per populated section; the pager slot is reserved even when hidden. Capacity = rows x columns (B42).
   const rowH = LIST_CARD_H;
   const rows = Math.max(1, Math.floor((avail / n - head - pager) / (rowH + PANE_ROW_GAP)));
   return rows * (wide ? 1 : LIST_CARD_COLS);
@@ -171,8 +148,7 @@ function makeCatSection(cat, boards, cap, makeCard) {
     });
   }
 
-  // The create control (B63) is a sibling of the head, never a child: .cat-head
-  // is aria-hidden. Its name is generic; the group's aria-label names it.
+  // The create control (B63) is a sibling of the aria-hidden head; the group aria-label names it.
   const add = document.createElement('button');
   add.type = 'button'; add.className = 'primary-btn cat-add';
   add.textContent = COPY.catNew;
@@ -239,11 +215,7 @@ function refocusCatAdd(host, cat) {
   if (b) b.focus();
 }
 
-/* A drop writes category + catStamp (= moved-to-top). Whole-record puts (B13)
-   split the write: the open board mutates `current` and saves now (a snapshot
-   put would lose live edits); any other board is fetched fresh (idbGet
-   answers with its queued unsaved copy if it has one, and the put supersedes
-   that save, issue #473), so a board deleted mid-drag isn't resurrected. */
+/* A drop writes category + catStamp; the open board mutates current and saves now, any other board is fetched fresh (idbGet answers with queued unsaved edits, issue #473). */
 async function dropBoardCard(b, cat) {
   boardUi.catPage[cat] = 0;                    // the dropped card lands first
   if (state.current && state.current.id === b.id) {
@@ -258,16 +230,13 @@ async function dropBoardCard(b, cat) {
   if (state.isWide) renderPane(); else renderListSurface();
 }
 
-/* The single re-render entry for the list overlay (B74): a drilled category
-   redraws; the level-1 picker is the static lot-grid (B100, openLotMenu), so
-   there is nothing to rebuild. */
+/* The single re-render entry for the list overlay (B74); the level-1 picker is the static lot-grid. */
 export async function renderListSurface() {
   if (!listOpen) return;
   if (catView) { await renderCat(catView); return; }
 }
 
-/* One drilled category (B74): the rail's section, alone, so catPageCap gets
-   drawn=1. Buckets the open board from memory, as renderPane does. */
+/* One drilled category (B74): the rail's section, alone; buckets the open board from memory. */
 async function renderCat(cat) {
   const all = await idbGetAll();
   const boards = all
@@ -369,8 +338,7 @@ function attachBoardCardGestures(card, row, b, opts) {
       if (!state.isDesktop && navigator.vibrate) navigator.vibrate(10);
       ghost = card.cloneNode(true);
       ghost.classList.add('card-drag-ghost');
-      // The ghost sits on document.body, outside its section's [data-cat] token
-      // scope, so it carries the scope itself (B67).
+      // The ghost sits on document.body, outside its section's [data-cat] scope, so it carries the scope itself (B67).
       ghost.dataset.cat = catOf(b);
       const r = card.getBoundingClientRect();
       ghost.style.width = r.width + 'px'; ghost.style.height = r.height + 'px';
@@ -444,13 +412,7 @@ async function openBoardById(id) {
   returnToBoard();                                      // B9
 }
 
-/* Pop the list nav back to the board (B74): history.go(-2) from a drill, one
-   pop otherwise (B9).
-
-   `history.go` is async and NOT idempotent: a second call before the popstate
-   lands pops the board's own entry, out of the app. `listOpen` clears only on
-   that popstate, so this flag guards a fast double-tap on "This board" (B83).
-   Cleared on the next popstate. */
+/* Pop the list nav back to the board (B74): history.go(-2) from a drill, one pop otherwise (B9). history.go is async and not idempotent; this flag guards a fast double-tap. */
 export let popping = false;
 export function returnToBoard() {
   if (popping) return;
@@ -466,8 +428,7 @@ export function openBoardObj(board) {
   renderBoard();
 }
 
-/* B63: writes the section's category explicitly ('unsorted' included; catOf
-   stays a read-site default) and stamps catStamp so the board lands first. */
+/* B63: write the section's category explicitly and stamp catStamp so the board lands first. */
 export async function newBoardIn(cat) {
   finalizeItemUndo();
   flushSave();            // BEFORE the new board's stamp: lands first (B63, B69)
@@ -483,7 +444,7 @@ export async function newBoardIn(cat) {
   returnToBoard();
 }
 
-/* --- 11.5 Desktop board pane ------------------------------------------- */
+/* --- 11.5 Desktop board pane --- */
 export let swapping = false;                // async re-entrancy guard
 
 /* A pending note/lot Undo splices into the then-current board, so a board swap
@@ -637,9 +598,7 @@ function closeLotMenu() {
 }
 async function ensureCurrentValid() {
   if (state.current) { const still = await idbGet(state.current.id); if (still) return; }
-  // Drop the dead board's pending debounce, or it would stamp its successor
-  // and move that card (B69). `state.dirty` rides `current`: clear it (and
-  // cancel the pending save) wherever `current` is replaced.
+  // Drop the dead board's pending debounce, or it would stamp its successor and move that card (B69). Clear state.dirty wherever current is replaced.
   cancelPendingSave(); state.dirty = false;
   const all = await idbGetAll();
   // Events share the store (B105) with no `updatedAt`; filter them or one
@@ -671,11 +630,8 @@ async function showBoardFromList() {
   if (state.isWide) renderPane();
 }
 
-/* --- 11.6 The rolling temporal calendar ------------------------------------
-   A rolling 30-day window computed at render; events mirror into their linked
-   To-Do boards (state.js §1.7). Go Back is the mobile exit (B134/B151, B9);
-   Today is the second row control (B148). The stack scrolls on overflow; the
-   view itself stays a bounded page (B161). */
+/* --- 11.6 The rolling temporal calendar ---
+   A rolling 30-day window computed at render; squares mirror into their linked To-Do boards (state.js §1.7). Go Back is the mobile exit (B151, B9); Today is the second row control (B148). */
 
 export function goCalBack() {
   // B124 embed: nothing was pushed, so close directly.
@@ -738,11 +694,9 @@ function collapseCalRail() {
   renderCalRail();
 }
 
-/* --- 11.6 The collapsible All-Boards rail (B118) ---------------------------
-   Mirrors B99: on wide it boots collapsed to a 40px face (#pane-rail); a tap
-   expands the 300px pane and #pane-collapse (B134, B151) folds it back. Raw
-   navigation (B81/B24): no history, no commit. The frame reserves width via
-   setPaneCollapsed. */
+/* --- 11.6 The collapsible All-Boards rail (B118) ---
+   Mirrors B99: wide boots collapsed to a 40px face (#pane-rail); a tap expands the
+   300px pane. Raw navigation (B81/B24); the frame reserves width via setPaneCollapsed. */
 function expandPane() {
   el.pane.classList.remove('rail-open');
   el.paneRail.hidden = true;
@@ -833,22 +787,14 @@ export async function syncDateMirror(dateKey) {
   if (syncMirror(board, squaresOf(all, dateKey))) await idbPut(board);
 }
 
-/* The reverse mirror (B106): a Requirements commit writes through to the
-   squares. In the span the BOARD wins: span line i, when this commit changed
-   it, rewrites square i (mirrorSquaresOf), a deleted span line deletes its
-   square (never demotes it), and hand lines after the span are never
-   touched; nor is a square beyond the span (B179). An untouched span line is
-   no edit: a past board keeps the line its last sync wrote (B179), which may
-   be stale (v165 mirrored a bare-date square as '', B181), so the closing
-   syncMirror rewrites it from its square instead. Board-side additions land
-   after the span as hand lines (insertion inside it is ambiguous, B106).
-   syncMirror runs on the LIVE board object because the commit's saveNow
-   races the same record.
-
-   `before` is the pre-edit text (interactions.js): a prefix/suffix diff
-   identifies a pure deletion, so a hand line never slides up into the span.
-   Mixed edit/delete falls to the positional law. With no `before` every line
-   counts as changed. */
+/* The reverse mirror (B106): a Requirements commit writes through to the squares.
+   In the span the BOARD wins: changed span line i rewrites square i, a deleted
+   span line deletes its square, hand lines after the span are never touched. An
+   untouched span line is no edit (B179); the closing syncMirror refreshes it.
+   Board-side additions land after the span as hand lines. syncMirror runs on the
+   LIVE board object because saveNow races the same record. `before` is the
+   pre-edit text: a prefix/suffix diff detects pure deletion. Without `before`
+   every line counts as changed. */
 export async function writeThroughRequirements(board, before) {
   if (!board || !board.cal) return;
   const all = await idbGetAll();
@@ -885,13 +831,7 @@ export async function writeThroughRequirements(board, before) {
   }
 }
 
-/* The event record retires (B179): each stored event becomes a square on its
-   date (squareFromEvent), then its record goes. The put comes first and the
-   id is deterministic, so an interrupted pass repeats onto the same record. An
-   event with no calKey date has no card to land on and stays stored,
-   unreachable. It runs before anything syncs a date's mirror (the launch, the
-   backup import), or the date's old event lines, still inside the span, would
-   be rewritten away. Returns the dates that gained a square. */
+/* The event record retires (B179): each stored event becomes its square on its date, then its record goes. Idempotent. Runs before anything syncs a mirror. Returns the dates that gained a square. */
 export async function convertLegacyEvents() {
   const days = new Set();
   for (const ev of eventsOf(await idbGetAll())) {
@@ -904,12 +844,10 @@ export async function convertLegacyEvents() {
   return [...days];
 }
 
-/* --- The day-roll launch (B105) + the morning lifecycle (B108) -------------
-   Today's linked board exists even with zero events (B107, ensureLinkedBoard),
-   boot lands on it, and yesterday's incomplete notes carry forward. The check
-   runs once per day key (boot, and renderCal when the key changed), never per
-   render, so it can't steal focus. A mid-session roll runs the full routine
-   (B162). The key is stamped inside the consequence (see launchTodayBoard). */
+/* --- The day-roll launch (B105) + the morning lifecycle (B108) ---
+   Today's linked board exists even with zero events (B107); boot lands on it and
+   yesterday's incomplete notes carry forward. Runs once per day key, stamped
+   inside the consequence. */
 let rollDay = null;                     // day key the roll last ran for
 
 export function checkDayRoll() {
@@ -1016,11 +954,10 @@ function seatCalAdds() {
   el.calView.style.setProperty('--cal-add-x', (mid - band.left) + 'px');
 }
 
-/* --- The day-note squares --------------------------------------------------
-   Day-note records render as squares inside each day card, three per day with
-   a pager beyond. The `day` field (the card's calKey) binds a record to a
-   card; one without it stays stored but unreachable. A square is its date's
-   event (B179): its commit syncs that date's Requirements mirror. */
+/* --- The day-note squares ---
+   Day-note records render as squares inside each day card, three per day with a
+   pager beyond. A square is its date's event (B179): its commit syncs that
+   date's Requirements mirror. */
 
 let calDayNotePage = {};             // day.key -> page
 
@@ -1151,12 +1088,7 @@ function makeCalNote(rec) {
   return block;
 }
 
-/* The calendar→board half of the mirror: after a square commit, a board whose
-   Requirements anchor is ON SCREEN (the wide panel leaves it beside the
-   calendar) repaints in place (B179). The guard is what is actually shown, not
-   viewport width: the mobile push covers the board, and hideCal repaints on
-   the way back. Through renderBoard(), never a direct anchor write, so the
-   B133 pinned title and the 'filled' class survive. */
+/* The calendar→board mirror: after a square commit, repaint the board in place only when its Requirements anchor is on screen (B179); through renderBoard(), never a direct anchor write. */
 function repaintVisibleBoard() {
   if (state.calOpen && !state.isWide) return;   // the mobile push covers the board
   const anchor = document.getElementById('anchor-requirements');
@@ -1203,11 +1135,10 @@ function startCalNoteEdit(block, rec) {
   });
 }
 
-/* --- The month view ---------------------------------------------------------
-   A month grid at the stack's bottom; a cell tap swaps the stack to that
-   date's Sunday-first week, raw (B81). Two render-time anchors, nothing
-   stored: calMonthAnchor, and calWeekAnchor (null = the rolling window). No
-   day is marked: the squares are the only marker (B179). */
+/* --- The month view ---
+   A month grid at the stack's bottom; a cell tap swaps the stack to that date's
+   Sunday-first week (B81). Two render-time anchors, nothing stored; the squares
+   are the only marker (B179). */
 let calMonthAnchor = null;
 let calWeekAnchor = null;
 

@@ -1,9 +1,8 @@
-/* --- 2. IndexedDB persistence -------------------------------------------- */
+/* --- 2. IndexedDB persistence --- */
 import { SAVE_DEBOUNCE, EMBED, state } from './state.js';
 import { hideSaveError, showSaveError } from './interactions.js';
 
-// B124 embed: its own namespace, never the visitor's `boards-db`; B136: never
-// wiped at boot.
+// B124 embed namespace; never wiped at boot (B136).
 const DB_NAME = EMBED ? 'boards-db-embed' : 'boards-db', STORE = 'boards';
 
 function openDB() {
@@ -39,8 +38,7 @@ function withStore(mode, operation) {
   }));
 }
 const rawPut = (rec) => withStore('readwrite', (store) => store.put(rec));
-/* Reads answer from the save queue first (§3): a board left while its save is
-   failing reopens with the edits the store doesn't hold yet (issue #473). */
+/* Reads check the save queue first (§3) so unsaved edits win (issue #473). */
 export async function idbGetAll() {
   const all = await withStore('readonly', (store) => store.getAll());
   const ahead = unsaved();
@@ -53,9 +51,7 @@ export async function idbGet(id) {
   const rec = await withStore('readonly', (store) => store.get(id));
   return unsaved().get(id) || rec;
 }
-/* A direct write or delete of a board supersedes its queued save, so a later
-   retry can't write an older copy over it, or bring a deleted board back. A
-   failed put hands the superseded save back to the queue. */
+/* A direct write or delete supersedes its queued save so an older copy can't land; a failed put hands it back. */
 export async function idbPut(rec) {
   const prev = supersede(rec.id);
   try { return await rawPut(rec); } catch (e) { requeue(prev); throw e; }
@@ -65,16 +61,11 @@ export async function idbDelete(id) {
   return withStore('readwrite', (store) => store.delete(id));
 }
 
-/* --- 3. State + save queue ----------------------------------------------- */
+/* --- 3. State + save queue --- */
 // Single-flight persist with exponential backoff; capture is never blocked.
-/* Failed-save backoff: 1s doubling to 16s; the retry is fire-and-forget. */
 const RETRY_MS_MIN = 1000, RETRY_MS_MAX = 16000;
 let saveTimer = null, retryTimer = null, retryDelay = RETRY_MS_MIN;
-/* Each save carries the record it was issued for (issue #473): a retry, or a
-   save queued behind an in-flight one, writes THAT board, never whichever
-   board is open by then. One entry per board id, least recently saved
-   first; `flight` is the put in progress, `dead` once a direct write or
-   delete supersedes it. */
+/* Each save carries its own record (issue #473): a retry or queued save writes THAT board, not whichever is open. One entry per board id, oldest first. */
 const queue = new Map();
 let flight = null;
 function unsaved() {
@@ -102,19 +93,14 @@ export function saveNow() {
   stampUpdated();
   persist();
 }
-/* Flush on the way OUT of a board (swapBoard, openBoardById, newBoardIn):
-   stamp `updatedAt` only if dirty. B69 orders listings by that stamp, so an
-   unconditional stamp would float the card just left above a board created in
-   the same moment (B63: the new card lands first). */
+/* Flush on board exit; stamp updatedAt only if dirty so a left board doesn't outrank a new one (B63, B69). */
 export function flushSave() {
   clearTimeout(saveTimer);
   if (!state.current) return;
   if (state.dirty) stampUpdated();
   persist();
 }
-/* The stamp is B69's order key. It does NOT reset the section to page 1 (a
-   save renders nothing; B42 keeps the reader's place), so the open board's
-   card may sit off the reader's page until they turn to page 1. */
+/* The stamp orders listings (B69) without resetting the page (B42). */
 function stampUpdated() {
   state.current.updatedAt = Date.now();
   state.dirty = false;
@@ -128,8 +114,7 @@ export function persist(rec = state.current) {
 function drain() {
   clearTimeout(retryTimer);
   const entry = queue.values().next().value;
-  // A direct write or delete can empty the queue under a pending retry:
-  // nothing is left unsaved, so the notice goes.
+  // A direct write or delete can empty the queue: nothing is left unsaved, clear the notice.
   if (!entry) { hideSaveError(); return; }
   queue.delete(entry.rec.id);
   flight = entry;
@@ -138,8 +123,7 @@ function drain() {
     drain();
   }).catch(() => {
     flight = null;
-    // Back in the queue unless a newer save, a direct write or a delete has
-    // superseded it; a superseded failure is no unsaved work to announce.
+    // Requeue unless superseded; a superseded failure isn't unsaved work.
     if (!entry.dead) {
       showSaveError();
       if (!queue.has(entry.rec.id)) queue.set(entry.rec.id, { rec: entry.rec });

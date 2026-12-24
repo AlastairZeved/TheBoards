@@ -1,14 +1,6 @@
-/* --- 10.5 PDF export -------------------------------------------------------
-   A board leaves the device as a .pdf. PDF is a text format and the base-14
-   fonts need no embedding, so the exporter is hand-written, not vendored: a
-   library would be the app's first dependency (B1: this project hand-rolls
-   its encoders).
-
-   Page 1 draws the board as vectors; page 2 is its text.
-
-   One convention: origin top-left, y down, as CSS and the stored coordinates.
-   Each page opens with a y-flip; drawText cancels it per string.
-   ---------------------------------------------------------------------- */
+/* --- 10.5 PDF export ---
+   Hand-written PDF (no library, B1): page 1 the board as vectors, page 2 its text.
+   Origin top-left, y down; each page opens with a y-flip. */
 
 import { BOARD_CATS, COPY, LOT_HEAD, LOT_MAX_FRAC, LOT_ROW, NOTE_MIN_W, REF_W, REF_H, UNDO_MS, copyRecordFields, eventsOf, live, makeRecord, pad2, squareFromEvent, state, uuid } from './state.js';
 import { flushSave, idbGet, idbGetAll, idbPut } from './persistence.js';
@@ -21,12 +13,10 @@ const A4_W = 595.28, A4_H = 841.89;  // pt
 const PDF_MARGIN = 36;
 const PDF_ASC = 0.718, PDF_DESC = 0.207;   // Helvetica em box, for baselines
 
-/* The export sheet is the 900x1000 REFERENCE frame, never the viewport-derived
-   LOGICAL_W/H (B20/B32): else one board exports differently per device. */
+/* The export sheet is the 900x1000 reference frame, never LOGICAL_W/H (B20/B32). */
 export const EXPORT_W = REF_W, EXPORT_H = REF_H;
 
-/* The export's OWN paper-light palette, deliberately not derived from :root
-   (UIUX §15, B48): a dark board would print as a slab of near-black. */
+/* Export paper-light palette, not derived from :root (UIUX §15, B48). */
 const PDF_PAPER = [0.933, 0.922, 0.937];
 const PDF_INK   = [0.133, 0.110, 0.141];
 const PDF_SHADE = [0.514, 0.482, 0.533];
@@ -141,9 +131,7 @@ function pdfBaseline(top, lh, size) {
   return top + (lh - size * (PDF_ASC + PDF_DESC)) / 2 + size * PDF_ASC;
 }
 
-/* ---- Content-stream builder --------------------------------------------
-   Board coordinates in, operators out; every method returns `p` for chaining.
-   Larger furniture lives in the free draw* functions and rrectPath below. */
+/* ---- Content-stream builder --- */
 function pdfCanvas() {
   const ops = [];
   const p = {
@@ -263,10 +251,9 @@ function drawScratch(p, w, h) {
   return p;
 }
 
-/* ---- Document assembly --------------------------------------------------
-   Object numbers are fixed: catalog 1, pages 2, fonts 3 and 4, then page/
-   content pairs from 5; offsets are counted off the string (see the ASCII
-   assertion below). */
+/* ---- Document assembly ---
+   Object numbers are fixed: catalog 1, pages 2, fonts 3-4, then page/content
+   pairs from 5. */
 function pdfAssemble(streams, title) {
   const n = streams.length;
   const kids = [];
@@ -299,9 +286,7 @@ function pdfAssemble(streams, title) {
   out += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R /Info ' + infoNo + ' 0 R >>\n' +
          'startxref\n' + startxref + '\n%%EOF\n';
 
-  // Offsets are string indices, byte offsets only if all output is 7-bit.
-  // Assert it: a stray non-ASCII char shifts every entry and presents as
-  // "damaged file".
+  // Offsets are string indices (7-bit output asserted); a non-ASCII char would present as "damaged file".
   if (/[^\x00-\x7F]/.test(out)) throw new Error('pdf: non-ascii byte in stream');
   const bytes = new Uint8Array(out.length);
   for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 0xFF;
@@ -315,18 +300,12 @@ function pdfAssemble(streams, title) {
    band rule (B33); notes sit above all furniture. */
 export const EXPORT_GEO = {
   gutter: 24,
-  // B47's band formula (shared bandRuleYFor, as the screen's --rule-y; B76's
-  // label hangs below the rule, budgeting nothing above), resolved per record
-  // in exportRuleY(). bandTop/bandGap stay literal and MUST equal BAND_TOP/
-  // BAND_GAP: the [11c] tripwire recomputes the formula from this source.
+  // B47's band formula (shared bandRuleYFor; B76 label hangs below the rule), resolved in exportRuleY(). Must equal BAND_TOP/GAP: the [11c] tripwire recomputes it.
   bandTop: 14, bandGap: 8,
   compL: 24, compR: 272, reqL: 628, reqR: 876,
-  // The compartment starts at the sheet's top edge (B38, B47) and overhangs
-  // the rule by 22; cardPadTop is its top padding (band-top + 6).
+  // The compartment starts at the sheet's top edge (B38, B47) and overhangs the rule by 22; cardPadTop = band-top + 6.
   cardL: 280, cardW: 340, cardTop: 0, cardOverhang: 22, cardPad: 12, cardPadTop: 20,
-  // Both sections size to MEASURED content from a floor (UIUX §3.1/§3.2,
-  // B73); the lot's ceiling is half the sheet (exportLotH), the export's own
-  // number (B34). lotHead/lotRow ARE the screen's shared constants.
+  // Sections size to measured content from a floor (UIUX §3.1/§3.2, B73); lot ceiling is half the sheet (B34).
   lotHead: LOT_HEAD, lotRow: LOT_ROW, lotHeaderY: 8, lotItemsY: 34,
   headSize: 15, headLH: 19.5,          // title, anchor text, lot header
   labelSize: 13, labelLH: 16.9,        // the band's nomenclature (13 x 1.3, B54)
@@ -337,9 +316,7 @@ export const EXPORT_GEO = {
   linkWidth: 1.5,                      // the note-link hairline (B91)
 };
 
-// The band sizes to its tallest zone (B47) on the export's own frame: line
-// counts come from pdfWrap against the 248-unit zones (same law as the
-// screen, not the same number, B34). Rule-y is the shared bandRuleYFor.
+// The band sizes to its tallest zone (B47) on the export frame; rule-y is the shared bandRuleYFor.
 function exportRuleY(rec) {
   const g = EXPORT_GEO;
   let lines = 2;
@@ -358,8 +335,7 @@ const lotRowH = (lineCount) =>
 
 const exportLotH = (rec) => {
   const g = EXPORT_GEO;
-  // Sums the draw loop's row heights from the two-row floor, capped at half
-  // the sheet (B73, B34); the draw loop still clips the excess.
+  // Sums row heights from the two-row floor, capped at half the sheet (B73, B34); the draw loop clips the excess.
   let sum = 0;
   for (const item of rec.parkingLot || []) {
     const lines = pdfWrap(item.text, false, g.lotSize, EXPORT_W - 2 * g.gutter);
@@ -369,26 +345,18 @@ const exportLotH = (rec) => {
                   Math.round(EXPORT_H * LOT_MAX_FRAC));
 };
 
-// The similarity transform (B64) against the export sheet: the shared
-// noteKFor with EXPORT_W/H as the frame. Each frame takes its own min, so a
-// mixed-cohort board can relate cohorts differently here than on a screen.
-// Stored x/y are read only (B21). Legacy notes never reach here: B93's boot
-// migration puts every rh-less note on the min-k path before first paint.
+// noteKFor against EXPORT_W/H (B64); stored x/y read only (B21).
 const exportK = (n) => noteKFor(n, EXPORT_W, EXPORT_H);
 export const exportX = (n) => n.x * exportK(n);
 const exportY = (n) => n.y * exportK(n);
 
-// Border box of a note before its own scale: `width: max-content` capped at
-// the sheet's right edge. The cap IS noteMaxW (B39, B64), the screen's own
-// function, so the two wrap widths can't drift apart.
+// Border box of a note before its scale: max-content capped at the sheet's right edge via noteMaxW (B39/B64), so screen and PDF wrap identically.
 export function exportNoteBox(note) {
   const g = EXPORT_GEO;
   const chrome = 2 * g.notePadX + 2 * g.border;
   const cap = noteMaxW(note);
   const maxContent = cap - chrome;
-  // Floor the content box at NOTE_MIN_W as the screen does (B84), so a short
-  // note exports at its rendered width; <= maxContent since cap >= NOTE_MIN_W.
-  // Text centres in the wider box (B62).
+  // Floor the content box at NOTE_MIN_W like the screen (B84); text centres in the wider box (B62).
   const content = Math.max(NOTE_MIN_W - chrome,
     Math.min(pdfNaturalW(note.text, false, g.noteSize), maxContent));
   const lines = pdfWrap(note.text, false, g.noteSize, content);
@@ -405,8 +373,7 @@ function exportBoardPage(rec) {
   const my = (A4_H - EXPORT_H * scale) / 2;   // centred: the sheet is squarer than A4
   const p = pdfCanvas();
   p.q().flip(A4_H);
-  // Paper edge to edge, not floating on white: paper tone is part of the
-  // identity (UIUX §1) and the margin is margin, not a desk (B17, B32).
+  // Paper edge to edge: paper tone is the identity (UIUX §1, B17/B32).
   p.fill(PDF_PAPER).rect(0, 0, A4_W, A4_H).raw('f');
   p.cm(scale, 0, 0, scale, mx, my);
   p.fill(PDF_PAPER).rect(0, 0, EXPORT_W, EXPORT_H).raw('f');
@@ -418,9 +385,7 @@ function exportBoardPage(rec) {
   return p.Q().stream();
 }
 
-// Band content, then the rule as its bottom edge, full width (B47), with each
-// header hanging below it as a tab in the rule's ink (B76). Returns the rule
-// y so the card can overhang it.
+// Band content, then the rule as its bottom edge (B47), labels hanging below it as tabs (B76); returns rule y.
 function exportBand(p, rec) {
   const g = EXPORT_GEO;
   const ruleY = exportRuleY(rec);
@@ -431,14 +396,11 @@ function exportBand(p, rec) {
   for (const z of zones) {
     const w = z.r - z.l;
     if (z.text) {
-      // Hangs from the band's top (B47). Not clipped: the screen's zone sets
-      // no overflow, so a long entry flows over the canvas (B34).
+      // Hangs from the band's top (B47); not clipped, as on screen (B34).
       p.lines(pdfWrap(z.text, true, g.headSize, w), z.l, w, g.bandTop,
               g.headSize, g.headLH, true, 'left');
     }
-    // Header tab (B76): filled PDF_INK box, top edge on the rule, centred in
-    // its zone. The rule is dark here (mid-light --frame on screen), so the
-    // label reverses to paper, not screen's --ink-dark.
+    // Header tab (B76): filled box on the rule, label reverses to paper.
     const labelW = pdfTextW(z.label, true, g.labelSize) + 2 * g.labelPadX;
     const boxX = z.l + (w - labelW) / 2;
     p.fill(PDF_INK).rect(boxX, ruleY, labelW, g.labelLH + 2 * g.labelPadY).raw('f');
@@ -449,8 +411,7 @@ function exportBand(p, rec) {
   return ruleY;
 }
 
-// The title compartment: border-top not drawn (B38); overhangs the band's
-// rule (ruleY, from exportBand) by 22, occluding it (B47).
+// Title compartment: no border-top (B38); overhangs the band rule by 22 (B47).
 function exportCard(p, rec, ruleY) {
   const g = EXPORT_GEO;
   const title = rec.title || '';
@@ -460,8 +421,7 @@ function exportCard(p, rec, ruleY) {
                          titleLines.length * g.headLH + g.cardPadTop + g.cardPad + g.border);
   p.frameOpenTop(g.cardL, g.cardTop, g.cardW, cardH, g.border, PDF_PAPER);
   if (titleLines.length) {
-    // justify-content: center: block centred between top padding and bottom
-    // padding + border; each line centred in the block.
+    // justify-content: center: line block centred between top padding and border.
     const blockH = titleLines.length * g.headLH;
     const top = g.cardPadTop + (cardH - g.cardPadTop - g.cardPad - g.border - blockH) / 2;
     p.lines(titleLines, g.cardL + g.border + g.cardPad, cardContentW, top,
@@ -469,9 +429,7 @@ function exportCard(p, rec, ruleY) {
   }
 }
 
-// Parking Lot: full-bleed to the sheet's bottom, content on the gutter
-// (UIUX §3.2). #lot-items is overflow:hidden, so the export clips too, else a
-// long lot walks off the page.
+// Parking Lot: full-bleed to the bottom, clipped like #lot-items (UIUX §3.2).
 function exportLot(p, rec) {
   const g = EXPORT_GEO;
   const lotH = exportLotH(rec);
@@ -501,9 +459,7 @@ function exportLot(p, rec) {
   p.Q();
 }
 
-// Links UNDER the notes (B91): a hairline between two note centres in sheet
-// space (not the per-note transform), below the cards as on screen. A
-// dangling link (endpoint gone) is skipped.
+// Links under the notes (B91): hairline between note centres in sheet space; dangling links skipped.
 function exportLinks(p, rec) {
   const g = EXPORT_GEO;
   const noteCentre = (n) => {
@@ -652,21 +608,13 @@ function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-/* Export runs off the board RECORD, not the live DOM: the menu belongs to a
-   card, usually not the open board. renderPane/renderListSurface close over
-   an idbGetAll() snapshot from when the rail was drawn, which can be stale; so
-   the open board reads `current` (ahead of storage by SAVE_DEBOUNCE) and every
-   other card re-reads IndexedDB. */
+/* Export runs off the board RECORD, not the DOM: the menu belongs to a card, usually not the open board. The open board reads current; every other card re-reads IndexedDB. */
 export async function exportBoardPdf(board) {
   try {
     const current = live(board);
     const src = current === state.current
       ? current : ((await idbGet(board.id)) || board);
-    // B8/B31's sweep on a COPY: records reach the menu straight from
-    // idbGetAll(), never through renderBoard's sanitize, so a whitespace husk
-    // would export as an empty box. Copy, don't filter in place: `src` may be
-    // `current`, and mutating live state from an export is the silent write
-    // B21 forbids.
+    // B8/B31 sweep on a COPY: records reach the menu straight from idbGetAll(), never via renderBoard; don't mutate current (B21).
     const keep = (r) => (r.text || '').trim().length > 0;
     const notes = (src.notes || []).filter(keep).map((note) => copyRecordFields('note', note));
     const rec = copyRecordFields('board', {
@@ -675,8 +623,7 @@ export async function exportBoardPdf(board) {
       notes,
       parkingLot: (src.parkingLot || []).filter(keep)
         .map((item) => copyRecordFields('lot', item)),
-      // B91's links, only where both notes survive the sweep: a link to a
-      // swept husk would dangle (exportLinks also skips danglers).
+      // B91 links only where both notes survive the sweep.
       links: (src.links || []).filter((l) =>
         notes.some((n) => n.id === l.a) && notes.some((n) => n.id === l.b)),
     });
@@ -698,11 +645,7 @@ function isDayNoteRecord(raw) {
     raw.id.startsWith('rem-') && typeof raw.day === 'string';
 }
 
-/* The whole library as one file; day notes get their own array, and their
-   legacy v2 location in `boards` stays importable. flushSave() first: saves
-   are debounced (SAVE_DEBOUNCE), so idbGetAll() alone could read the open
-   board stale. The stamp lands only if an edit is pending, so exporting
-   doesn't reorder the list (B69). */
+/* The whole library as one file; day notes get their own array (legacy v2 location in boards stays importable). flushSave() first so the open board isn't stale; stamp only if dirty so export doesn't reorder (B69). */
 export async function exportAllJson() {
   try {
     flushSave();
@@ -779,14 +722,7 @@ function normalizeImportedDayNote(raw) {
   return note.day ? note : null;
 }
 
-/* Merge-import: a board whose id exists is OVERWRITTEN by the file's copy, new
-   ids are ADDED, boards the file never mentions stay. B123 extends this to
-   events (overwrite by id too): v2 carries them in `calendarEvents`; a v1
-   file's events sit in `boards`, where board normalization would drop them, so
-   they are salvaged through `eventsOf` BEFORE it runs. Events arrive as squares
-   (B179): the device's own events convert first, so the file's copy of an event
-   overwrites its square by id; the file's events are written as the squares they
-   convert to, never as events, and each date they land on re-syncs its board. */
+/* Merge-import: existing ids are overwritten by the file's copy, new ids added. Events arrive as squares (B179): the device's events convert first so the file's copy wins by id, and each date re-syncs its board. */
 export async function importBoardsJson(file) {
   let payload;
   try {

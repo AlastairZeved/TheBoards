@@ -1,4 +1,4 @@
-/* --- 7. Gesture recognizer ----------------------------------------------- */
+/* --- 7. Gesture recognizer --- */
 import { ACTION_DELAY, CE, clamp, COPY, COPY_NOTICE_MS, DBLCLICK_MS, LEAVE_MS, LONGPRESS_MS, MAX_SCALE, MIN_SCALE, MOVE_THRESHOLD, noteRec, lotRec } from './state.js';
 import { NOTE_BOTTOM_PAD, NOTE_MIN_W, TOAST_HIDE_MS, UNDO_MS, anchorEls, el, makeRecord, state, uuid, KB_HIDE_SLOP } from './state.js';
 import { saveNow, scheduleSave } from './persistence.js';
@@ -15,27 +15,20 @@ import { renderCal, renderPane, updateActiveCardTitle, writeThroughRequirements 
 export const pointers = new Map();          // pointerId -> {x,y,startX,startY}
 export let g = null;                        // active gesture context
 
-/* Notes open a menu by mobile long-press or desktop right-click (Copy, Title,
-   Link). Anchors carry no menu (B92); the lot and canvas arm none. */
+/* Note menu: mobile long-press or desktop right-click. Anchors (B92), lot and canvas have none. */
 const HAS_MENU = new Set(['note']);
 
 function classifyTarget(target, press) {
-  // Selection chrome first: .sel-btn (notes and lot rows), then the resize
-  // frame; both must win over the elements beneath them.
+  // Selection chrome (.sel-btn) first, then the resize frame.
   const selBtn = target.closest('.sel-btn');
   if (selBtn) return { type: 'sel-btn', node: selBtn };
   if (target.closest('#selection')) return { type: 'sel-frame', node: selEl };
   // #board-actions (B83) never reaches here: pressIsInert passes it through.
-  // Note toolbar (B84): setPointerCapture retargets the native click, so claim
-  // these buttons like .sel-btn. The clock tab wears BOTH classes, so test it
-  // first (registerRender's keyboard path does the same).
+  // Toolbar buttons (B84): claim them like .sel-btn; the clock tab also wears .note-tb-btn, so test it first.
   const clockBtn = target.closest('.note-clock');   // reminder toggle (B109)
   const tbBtn = target.closest('.note-tb-btn');
   if (clockBtn || tbBtn) {
-    // Chrome's touch-target slop retargets a press on the note's last text
-    // line to the NEAREST row tab, reaching past any CSS collar. So the collar
-    // law (B139) is held here, where the real coordinates are known: a press
-    // above the tab's collar top is on the note.
+    // Chrome's touch-target slop reaches past the CSS collar to the nearest tab; hold the B139 collar law here from the real coordinates.
     const btn = clockBtn || tbBtn;
     const r = btn.getBoundingClientRect();
     const cs = getComputedStyle(btn, '::before');
@@ -58,39 +51,25 @@ function classifyTarget(target, press) {
 }
 
 
-/* Presses the recognizer must not own (onPointerDown's early returns): menu
-   dismissal (B30), native buttons in the All-Boards grid and board-action tabs
-   (B74, B83), non-primary buttons, and text editing. */
+/* Presses the recognizer must not own: menu dismissal (B30), All-Boards grid and board-action tabs (B74, B83), non-primary buttons, text editing. */
 function pressIsInert(e) {
   if (state.swallowTap) { state.swallowTap = false; return true; }
-  // The All-Boards grid (B74) lives inside #lot, so its presses bubble here;
-  // let its buttons get their native clicks.
+  // All-Boards grid (B74) buttons get native clicks.
   if (e.target.closest('#lot-menu')) return true;
-  // Board-action tabs (B83): same passthrough, no gesture armed and no
-  // preventDefault. The row's pointer-events:none frame never reaches here, so
-  // bare canvas still captures.
+  // Board-action tabs (B83): passthrough, no gesture armed, no preventDefault.
   if (e.target.closest('#board-actions')) return true;
-  // Secondary/middle presses: a right-click must reach the contextmenu listener
-  // with no gesture armed. preventDefault stops the native focus of a
-  // tabindexed note, whose focusin Tab-selects rule would collapse a
-  // multi-selection before contextmenu acts. contextmenu still fires (it is not
-  // a compat mouse event).
+  // Right-click must reach contextmenu with no gesture armed; preventDefault stops focusin's Tab-selects rule from collapsing a multi-selection.
   if (e.button !== 0) { e.preventDefault(); return true; }
   return isEditing(e.target);                      // let text editing receive taps/caret
 }
 
 function onPointerDown(e) {
   if (pressIsInert(e)) return;
-  // The recognizer owns this press, so suppress the compat mouse events at
-  // source (B27): setPointerCapture retargets them to #board, which can't hold
-  // focus, so their default action blurs the editor the tap just opened and B8
-  // discards the empty note. All focus and caret placement here is explicit.
+  // Suppress compat mouse events at source (B27): setPointerCapture retargets them to #board, whose default action would blur and discard the editor.
   e.preventDefault();
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
 
-  // Second pointer on a note → pinch, never on a group drag (scaling is
-  // single-selection only): the extra pointer is ignored (a touchscreen laptop
-  // can be desktop-mode, B19).
+  // Second pointer on a note → pinch (single-selection only; a touchscreen laptop can be desktop-mode, B19).
   if (pointers.size === 2 && g && g.target.type === 'note' && !g.group) {
     startPinch();
     return;
@@ -159,26 +138,19 @@ function onPointerUp(e) {
   g = null;
 }
 
-/* Mode-flip teardown (called from the entry's media-query listener). An
-   imported bare `let` is read-only, so the cross-module write of `g` lives
-   here. */
+/* Mode-flip teardown (called from the media-query listener); the cross-module write of `g` lives here. */
 export function cancelGesture() {
   if (g) { clearTimeout(g.longPressTimer); g = null; }
 }
 
-/* --- 8. Editing, drag, pinch, z-order ------------------------------------ */
-/* Editing = an editor that actually holds focus, not just the attribute: it
-   can outlive a refused focus() (no focusout strips it), and an unfocused
-   husk answering yes would swallow every pointerdown over it. */
+/* --- 8. Editing, drag, pinch, z-order --- */
+/* Editing = an editor that actually holds focus, not just the attribute (refused focus() has no focusout). */
 export function isEditing(node) {
   const ed = node.closest && node.closest('[contenteditable]');
   return !!(ed && document.activeElement === ed);
 }
 
-/* Commit an open editor before a tap acts (the recognizer suppressed the
-   native blur, B27). Returns true when the tap is spent: it hit the edited
-   element's own collar and only dismisses (edit and selection are exclusive,
-   B22). */
+/* Commit an open editor before a tap acts (the recognizer suppressed the native blur, B27). Returns true when the tap is spent dismissing. */
 function commitOpenEditor(node) {
   const a = document.activeElement;
   if (!isEditing(a)) return false;
@@ -187,11 +159,7 @@ function commitOpenEditor(node) {
   return own;
 }
 
-/* Consequences commit on release (B81) behind B18's drop-guard: a second tap
-   inside it is dropped, not queued, so a double-tap can't delete twice or
-   complete-then-uncomplete (B18d). Navigation (menu open, swap, edit-entry)
-   commits nothing a stray tap could duplicate, and capture self-heals (B8),
-   so neither takes the guard. */
+/* Consequences commit on release (B81) behind B18's drop-guard: a second tap inside it is dropped, not queued. Navigation commits nothing and doesn't take the guard. */
 let pendingAction = null;
 
 export function commitAction(fn) {
@@ -203,8 +171,7 @@ export function commitAction(fn) {
 /* No blanket pendingAction guard here: commitAction guards where a
    consequence fires (B18d); inert taps and navigation stay live. */
 function handleTap(target, x, y, shift) {
-  // A pending link (B91) consumes any tap: nothing may select, edit or create
-  // underneath it.
+  // A pending link (B91) consumes any tap.
   if (resolvePendingLink(target)) return;
   switch (target.type) {
     case 'sel-btn': tapLotButton(target); break;
@@ -219,11 +186,7 @@ function handleTap(target, x, y, shift) {
   }
 }
 
-/* Pending-link pre-check (B91): the next tap resolves an armed source. A
-   DIFFERENT note toggles the link; anything else (canvas, lot, anchor, the
-   source itself) cancels. Either way the tap is consumed. The write and the
-   mode-exit run together in commitAction's drop-guard (B81); cancel commits
-   nothing, so it runs raw. */
+/* Pending-link pre-check (B91): tapping a different note toggles the link; anything else cancels; the tap is consumed. Committing runs in the drop-guard (B81). */
 function resolvePendingLink(target) {
   if (linkSource === null) return false;
   const src = linkSource;
@@ -236,9 +199,7 @@ function resolvePendingLink(target) {
   return true;
 }
 
-/* Lot rows only (B84): notes act through their own toolbar
-   (runNoteToolbarAction). Buttons commit on release via B81's drop-guard; Copy
-   works on completed rows. */
+/* Lot rows only (B84): their buttons commit on release; Copy works on completed rows. */
 function tapLotButton(target) {
   const lotRow = target.node.closest('.lot-item');
   if (!lotRow) return;
@@ -256,12 +217,9 @@ function tapLotButton(target) {
   });
 }
 
-/* Creation surface. Guard order is load-bearing: click-away-while-editing
-   FIRST, then the selected check. */
+/* Creation surface. Guard order matters: click-away-while-editing first, then the selected check. */
 function tapCanvas(x, y) {
-  // Click-away while editing only dismisses. Must precede the selected check:
-  // nothing is selected while editing, and the suppressed native blur (B27)
-  // would otherwise let the click create a note over the dismissal.
+  // Click-away while editing only dismisses; must precede the selected check (nothing is selected while editing, and the suppressed native blur, B27).
   if (isEditing(document.activeElement)) { document.activeElement.blur(); return; }
   // A tap with a selection active only dismisses.
   if (state.isDesktop && selected) { clearSelection(); return; }
@@ -326,8 +284,7 @@ function tapNote(target, shift) {
     pairOrSelect('note', note.id, () => { if (note.state === 'active') editNote(node); });
     return;
   }
-  // Mobile two-tap grammar (B90), see the header. Caret at the END, overriding
-  // B14 here (desktop precedent B26); no surfaceNote on the engaging tap (B22).
+  // Mobile two-tap grammar (B90): caret at the END (B26); no surfaceNote on the engaging tap (B22).
   if (isEditing(document.activeElement)) document.activeElement.blur();
   if (note.state === 'active' && engaged === note.id) {
     clearEngaged();
@@ -355,24 +312,16 @@ function tapAnchor(target, x, y) {
   editText(target.node, x, y);      // edit-entry is instant on both (B27, B81)
 }
 
-/* Enter inline edit on any editable text node. The Requirements anchor's
-   pre-edit text is snapshotted here, the one funnel every edit entry (tap and
-   focusin) passes through: onInput overwrites state.current per keystroke, and
-   the write-through commit (B106) needs the starting text to tell a deleted
-   span line from an edited one. */
+/* Enter inline edit on any editable text node; snapshot the Requirements anchor's pre-edit text here (onInput overwrites it per keystroke and B106 needs the starting text). */
 let reqBefore = null;
 function enableEditing(textNode) {
-  // B133: a linked To-Do board's title is generated: no editor, no write-back.
-  // Guarded at the one funnel so tap and focusin both honour it.
+  // B133: a linked To-Do board's title is generated: no editor.
   if (textNode.dataset && textNode.dataset.anchor === 'title' &&
       state.current && state.current.cal) return false;
   if (textNode.classList && textNode.classList.contains('anchor') &&
       textNode.dataset.anchor === 'requirements') {
     reqBefore = state.current.requirements || '';
-    /* The read state shows the mirror's span lines as squares; the editor edits
-       the STRING, so restore plain \n-text before focus (reqBefore is already
-       snapshotted). The contenteditable guard stops the second funnel pass
-       (focusin after the tap's focus()) from wiping the live editor. */
+    /* The read state shows squares; restore plain text before focus (reqBefore is already snapshotted); the contenteditable guard stops the focusin re-entry. */
     if (textNode.classList.contains('req-mirrored') &&
         textNode.getAttribute('contenteditable') !== CE) {
       textNode.classList.remove('req-mirrored');
@@ -392,14 +341,10 @@ function editText(textNode, clientX, clientY) {
   else caretToEnd(textNode);
 }
 
-/* Create a note in edit mode at the tapped point (PRD §6.2). The focus check
-   closes B8's one gap (B31): a refused focus never blurs, so the empty frame
-   would never discard and persists as an invisible husk (.note-text:empty)
-   with a live 44 px hit collar. */
+/* Create a note in edit mode at the tapped point (PRD §6.2); the focus check closes B8's gap (a refused focus never blurs, leaving an invisible husk). */
 function createNote(clientX, clientY) {
   const pt = toLogical(clientX, clientY);
-  // x is floored NOTE_MIN_W back from the right edge (B84) so a toolbar-wide
-  // note can't spill off the sheet; y keeps its 4px keep-on-page clamp.
+  // x is floored NOTE_MIN_W back from the right edge (B84); y keeps its 4px clamp.
   const note = makeRecord('note', { id: uuid(), text: '', x: clamp(pt.x, 0, Math.max(0, LOGICAL_W - NOTE_MIN_W)),
     y: clamp(pt.y, 0, LOGICAL_H - NOTE_BOTTOM_PAD), rw: LOGICAL_W, rh: LOGICAL_H, scale: 1.0, state: 'active' },
     { logicalW: LOGICAL_W, logicalH: LOGICAL_H });
@@ -441,9 +386,7 @@ function commitNoteTitle(node) {
   else { delete note.title; tab.remove(); }
   saveNow();
 }
-/* Menu's Add/Edit Title (B120): create the empty tab if absent, cursor in with
-   the keyboard up. Edit-entry is navigation (no drop-guard) and raises the
-   note (B27). */
+/* Menu's Add/Edit Title (B120): create the empty tab, cursor in; raw and raises the note (B27). */
 export function editNoteTitle(node) {
   const note = noteRec(node.dataset.id);
   if (!note) return;
@@ -483,16 +426,10 @@ function commitAnchor(node) {
   node.classList.toggle('filled', !!node.textContent.length);
   if (state.isDesktop && node.dataset.anchor === 'title') renderPane(); // reconcile the date line
   if (node.dataset.anchor === 'requirements' && state.current.cal) {
-    // Reverse mirror (B106): this commit IS the write-through. A calendar face
-    // already on screen would read the stale mirror, so repaint once after the
-    // async write settles, only if a face is shown (a hidden mobile calendar
-    // must not pay for a repaint hideCal supersedes).
+    // Reverse mirror (B106): this commit IS the write-through; repaint once after the async write settles if a calendar face is shown.
     writeThroughRequirements(state.current, reqBefore).then(() => {
       if (state.calOpen || state.calExpanded) renderCal();
-      /* Blur restores the mirror's squares from the settled store. The
-         plain-text read above ran first, so the commit saw the \n-string.
-         Re-measure geometry AFTER the repaint: squares change the anchor's
-         height and the band follows (B47, bandRuleY reads scrollHeight). */
+      /* Blur restores the mirror's squares from the settled store; re-measure geometry after the repaint (B47). */
       paintRequirementsRead(anchorEls.requirements, state.current);
       updateBoardGeometry();
     });
@@ -513,16 +450,12 @@ function collectGroupMembers(startLogical) {
     const n = noteRec(id);
     const memberNode = noteEls.get(id);
     if (!n || !memberNode) continue;
-    // Per-member rebase: the one licensed grab-time write (B21; B40 folds scale
-    // too); visually silent.
+    // Per-member rebase: the one licensed grab-time write (B21; B40 folds scale too).
     rebaseNote(n);
     const fw = memberNode.offsetWidth * n.scale, fh = memberNode.offsetHeight * n.scale;
     g.group.push({
       note: n, node: memberNode, x0: n.x, y0: n.y,
-      // Per-member bounds widened to admit the grab position, as in the single
-      // path (B40). Differing clamps may compress the group at the sheet edge
-      // (accepted, B41): the alternative is a note the group can never park
-      // flush.
+      // Per-member bounds widened to admit the grab position (B40); differing clamps may compress the group at the edge (B41).
       minX: Math.min(0, n.x), maxX: Math.max(n.x, Math.max(0, LOGICAL_W - fw)),
       minY: Math.min(0, n.y), maxY: Math.max(n.y, Math.max(0, LOGICAL_H - fh)),
     });
@@ -548,14 +481,7 @@ function startDrag() {
   if (state.isDesktop) { selectNote(note.id); setSelectionHidden(true); }
   g.grabDX = startLogical.x - note.x;
   g.grabDY = startLogical.y - note.y;
-  // Outer x range, fixed once and widened to admit the grab position (B40): a
-  // cross-frame note can arrive past the sheet edge, and the plain range
-  // [0, max(0, sheet - foot)] would teleport it on the first move. Moving
-  // right tightens the cap and rewraps the text narrower and taller, so x
-  // admits the narrowest the note can become (the NOTE_MIN_W floor, or its
-  // whole footprint if narrower). y has no fixed upper bound: settleDragFoot
-  // derives it per move, less dragOverY (the bottom overhang the grab
-  // admitted).
+  // Outer x range fixed at grab and widened to admit it (B40); x also admits the narrowest the note can become (NOTE_MIN_W floor). y has no fixed bound: settleDragFoot derives it per move.
   const node = g.target.node;
   const footW = node.offsetWidth * note.scale, footH = node.offsetHeight * note.scale;
   g.dragMinX = Math.min(0, note.x);
@@ -563,28 +489,17 @@ function startDrag() {
     Math.max(0, LOGICAL_W - Math.min(footW, NOTE_MIN_W * note.scale)));
   g.dragMinY = Math.min(0, note.y);
   g.dragOverY = Math.max(0, note.y + footH - LOGICAL_H);
-  // Reflow-guard caches: the cap the node wears now (rebaseNote writes the var
-  // first: B64's min-k can widen the cap) and the size measured under it.
-  // settleDragFoot skips its layout-forcing write+read while they prove the cap
-  // can't bind.
+  // Reflow-guard caches: the cap the node wears now (rebaseNote writes it first, B64) and the size measured under it.
   g.dragCap = noteMaxW(note);
   g.dragW = node.offsetWidth;
   g.dragH = node.offsetHeight;
 }
 
-/* Shared tail of every drag move and the drop: cap at the current x, measure
-   the rewrapped footprint, keep it on the sheet.
-   - x: a still-overhanging foot means the cap is floored at NOTE_MIN_W, so
-     pulling x back to the edge makes the cap exact; the cap->rewrap->
-     smaller-foot cycle settles in one pass, at worst at
-     x = LOGICAL_W - NOTE_MIN_W*scale (rebased: effScale == scale).
-   - y: the rewrap changes the height, so the bound is the live measure plus
-     dragOverY (B40), keeping the admitted overhang; only overhang this drag's
-     own rewrap creates is pulled back.
-   The var write + offsetWidth read force layout per pointermove, so they are
-   skipped while the cap provably can't bind (natural width below the applied
-   cap, new cap not below that width). The drop passes force: the committed
-   note must wear the exact cap. */
+/* Shared drag settle: cap at x, measure the rewrapped footprint, keep it on
+   the sheet. The cap/rewrap/smaller-foot cycle settles in one pass, at worst at
+   x = LOGICAL_W - NOTE_MIN_W*scale. y's bound is the live measure plus dragOverY
+   (B40). The var write + offsetWidth read are skipped while the cap can't bind;
+   the drop passes force. */
 function settleDragFoot(note, node, force) {
   const cap = noteMaxW(note);
   if (force || g.dragW > g.dragCap - 1 || cap < g.dragW) {
@@ -622,9 +537,7 @@ function updateDrag(e) {
 }
 function endDrag() {
   if (g.group) {
-    // One write for the group. Grab-time bounds mean no member overhangs; each
-    // settles onto the exact cap for its resting x, never tighter than the
-    // clamp admitted (nothing jumps; a leftward member may re-widen).
+    // One write for the group; each settles onto the exact cap for its resting x, never tighter than the clamp admitted.
     for (const m of g.group) {
       applyNoteWidth(m.node, m.note);
       setHitInset(m.node, m.note);
@@ -648,10 +561,7 @@ function endDrag() {
   if (state.isDesktop) updateSelectionUI();  // reposition + unhide at the drop point
 }
 
-/* Pinch (PRD §6.3 / UIUX §5): transform scale only, clamp 0.5-2.0 (bounds
-   widen to admit a folded cross-frame scale, B40), origin top-left so stored
-   x,y stay truthful; re-clamp position if the grown footprint exits the
-   page. */
+/* Pinch (PRD §6.3 / UIUX §5): scale only, clamp 0.5-2.0 (widened B40), origin top-left; re-clamp position if the footprint exits the page. */
 function startPinch() {
   if (!g.note) return;                 // a surfaced echo has no record to pinch (B109)
   clearTimeout(g.longPressTimer);
@@ -669,15 +579,10 @@ function startPinch() {
 function applyNoteScale(note, node, scale) {
   note.scale = scale;
   node.style.transform = 'scale(' + scale + ')';
-  // Scale changes the unscaled cap, (rw - x)/scale (noteMaxW): re-derive the
-  // width var before reading offsetWidth so growing near the edge rewraps
-  // narrower.
+  // Re-derive the width var before reading offsetWidth: scale changes the unscaled cap (noteMaxW).
   applyNoteWidth(node, note);
   const footW = node.offsetWidth * scale, footH = node.offsetHeight * scale;
-  // A footprint can exceed the sheet only via a folded cross-frame scale
-  // (B40); the plain [0, max(0, sheet - foot)] range would pin it to the
-  // corner. Min/max of the same pair inverts the constraint (sheet inside
-  // note); for a fitting note it reduces to the plain clamp.
+  // A footprint can exceed the sheet only via a folded cross-frame scale (B40); min/max inverts the constraint (sheet inside note).
   note.x = clamp(note.x, Math.min(0, LOGICAL_W - footW), Math.max(0, LOGICAL_W - footW));
   note.y = clamp(note.y, Math.min(0, LOGICAL_H - footH), Math.max(0, LOGICAL_H - footH));
   node.style.left = note.x + 'px';
@@ -716,15 +621,10 @@ function surfaceNote(node) {
   saveNow();
 }
 
-/* --- 8.5 Desktop selection (select-then-act) ----------------------------
-   One selected thing at a time (a note or a Parking Lot line). Selection is
-   inert state, instant, no acknowledged window (B18 governs actions); it never
-   calls surfaceNote (that writes; the overlay renders above every note).
-   #selection is the resize frame only (B84), a sibling of the notes in board
-   space: it inherits renderScale but never note.scale, so it stays
-   constant-weight. Note actions live on the note's toolbar, routed through the
-   recognizer: setPointerCapture retargets click, so native listeners inside
-   #board are unreliable. */
+/* --- 8.5 Desktop selection (select-then-act) ---
+   One selected thing at a time (note or Parking Lot line); inert state (B18 governs
+   actions), never calls surfaceNote (which writes). #selection is the resize frame
+   only (B84), in board space, inheriting renderScale but not note.scale. */
 export let selected = null;                 // { kind: 'note'|'lot', id }
 let lastTap = { key: null, t: 0 };          // double-click pairing across taps
 let selEl = null;                 // the resize-frame overlay
@@ -744,12 +644,7 @@ function clearEngaged() {
   engaged = null;
 }
 
-/* Multi-selection (B41): desktop NOTES only; lot rows stay single-select.
-   `selected` stays the PRIMARY (every `selected &&` guard reads it alone); this
-   set holds the member ids when 2+ notes are selected. Invariant: empty, or
-   size >= 2 and containing the primary. The primary wears the one #selection
-   overlay; other members wear .multi-selected (CSS outline, no JS
-   positioning). */
+/* Multi-selection (B41): desktop notes only. selected stays the PRIMARY; the set holds 2+ member ids; the primary wears #selection, others .multi-selected. */
 export const multiSel = new Set();
 
 // The selection as an id array, primary first — the order bulk actions run in.
@@ -846,8 +741,7 @@ function selectLot(id) {
   if (!node) return;
   selected = { kind: 'lot', id };
   node.classList.add('selected');
-  // Lot buttons stay inline: #lot-items clips below-row placement on the last
-  // row.
+  // Lot buttons stay inline: #lot-items clips below-row placement on the last row.
   const act = document.createElement('span');
   act.className = 'lot-actions';
   const p = document.createElement('button');
@@ -901,8 +795,7 @@ export function updateSelectionUI() {
     const node = noteEls.get(selected.id);
     if (!note || !node || !selEl) return;
     const w = node.offsetWidth * effScale(note), h = node.offsetHeight * effScale(note);
-    // Seat FIRST: the note can be raised for its row, and the box must wrap the
-    // raised card, not the stored one.
+    // Seat first: the box must wrap the raised card, not the stored one.
     updateNoteToolbar(node, note);
     reflectToolbarSeat(node, note);
     selEl.style.left = renderX(note) + 'px';
@@ -950,9 +843,8 @@ function endResize() {
   updateSelectionUI();
 }
 
-/* --- 9. Complete / restore / delete + Undo toast ------------------------- */
-// State + presentation, no write: wrappers add saveNow; the bulk path saves
-// once.
+/* --- 9. Complete / restore / delete + Undo toast --- */
+// State + presentation, no write; wrappers add saveNow.
 function setNoteState(node, complete) {
   const note = noteRec(node.dataset.id);
   if (!note) return;                   // a blank note the pre-act blur just discarded (B84/B8)
@@ -980,9 +872,7 @@ export function toggleHighlight(node) {
   if (!note) return;
   setNoteHighlight(node, !note.highlighted); saveNow();
 }
-/* State + presentation, no write: the wrappers below add saveNow. The
-   missing-item guard mirrors setNoteState's: the pre-act blur (B8) may have
-   discarded a blank row. */
+/* State + presentation, no write; the missing-item guard mirrors setNoteState's. */
 function setLotState(node, complete) {
   const item = lotRec(node.dataset.id);
   if (!item) return;
@@ -993,8 +883,7 @@ function setLotState(node, complete) {
 function completeLot(node) { setLotState(node, true); saveNow(); }
 function restoreLot(node) { setLotState(node, false); saveNow(); }
 
-// One id through the batch path: same snapshot, splice and index-restoring
-// Undo, one implementation.
+// One id routes through the batch path so single and batch share one implementation.
 export function deleteNote(node) { deleteNotes([node.dataset.id]); }
 function deleteLot(node) {
   if (selected && selected.kind === 'lot' && selected.id === node.dataset.id) clearSelection();
@@ -1107,10 +996,7 @@ export function showUndo(undoFn, scope, label) {
   // create/toggle pass "Linked"/"Unlinked" (B91).
   raiseToast('undo', label || COPY.deleted);
   const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = COPY.undo;
-  // Clear the finalize timer only when the Undo commits, inside commitAction's
-  // drop-guard (B81): a tap dropped within ACTION_DELAY must leave the timer
-  // running so the toast still auto-hides at UNDO_MS. A late Undo that commits
-  // clears on the click, so it can't be finalized out from under it.
+  // Clear the finalize timer only when Undo commits, inside the drop-guard (B81); a dropped tap must leave the timer running.
   btn.addEventListener('click', () => {
     commitAction(() => { clearTimeout(undoTimer); hideToast(); undoFn(); });
   });
@@ -1129,8 +1015,7 @@ export function hideToast() {
 let noticeSeq = 0;
 export function showNotice(text, mode, ttl) {
   if (el.toast.dataset.mode === 'undo') return;        // never clobber a pending undo
-  // Each notice stamps the toast and its ttl timer hides only its own stamp; a
-  // mode check alone lets a stale timer hide a newer same-mode notice early.
+  // Each notice stamps the toast and its ttl timer hides only its own stamp.
   const seq = String(++noticeSeq);
   raiseToast(mode, text);
   el.toast.dataset.seq = seq;
@@ -1192,18 +1077,11 @@ function onFocusOut(e) {
   state.editVP.floor = Infinity;   // next edit measures its own keyboard-up floor (B80)
   state.editVP.width = 0;          // ...and its own widths: never inherit the last edit's
   state.editVP.height = 0;
-  // A viewport change held back during the edit lands now; a rotation or fold
-  // has no second chance (the keyboard's retraction resize only repeats it).
-  //
-  // B152: without navigator.virtualKeyboard (Gecko, WebKit) the layout viewport
-  // ITSELF shrinks under the keyboard (those engines ignore Chromium's
-  // interactive-widget=resizes-visual), so blur-by-tap with the keyboard still
-  // up would land the held frame against a shrunken innerHeight, the frame B64
-  // keeps out of storage. The room is read against this edit's focus-in
-  // baseline, so a fold (width change) and Chromium (innerHeight stays full)
-  // fall through and blur-apply (B28/B80). When the gate holds the frame stays
-  // deferred: the keyboard's retraction resize lands it through the
-  // environment pass.
+  // A viewport change held back during the edit lands now. B152: without
+          // navigator.virtualKeyboard (Gecko, WebKit) the layout viewport itself shrinks
+          // under the keyboard; land the held frame against the edit's focus-in baseline,
+          // not a shrunken innerHeight. Otherwise keep it deferred for the keyboard's
+          // retraction resize to land through the environment pass.
   const stillShrunken = state.editVP.startH && !state.isDesktop &&
     window.innerHeight < state.editVP.startH - KB_HIDE_SLOP;
   if (state.editVP.deferred && !stillShrunken) {
@@ -1223,11 +1101,7 @@ function onFocusOut(e) {
    auto-edit only when no gesture is in control, or a tabindexed note would open
    the keyboard on pointerdown before drag/long-press resolve. */
 function onFocusIn(e) {
-  // B152: the edit's layout-viewport baseline. Gecko/WebKit shrink innerHeight
-  // under the keyboard (Chromium's resizes-visual doesn't), so blur with the
-  // keyboard still up must be told from a restored room. The max stops a
-  // keyboard already up when this edit began (held-frame chain, B152's focusout
-  // gate) from re-baselining on its shrunken height.
+  // B152: layout-viewport height at focus-in; the max stops a keyboard already up at edit start from re-baselining.
   if (!state.isDesktop) state.editVP.startH = Math.max(state.editVP.startH, window.innerHeight);
   if (pointers.size) return;
   const t = e.target;
@@ -1238,9 +1112,7 @@ function onFocusIn(e) {
     const note = noteRec(t.dataset.id);
     if (!note) return;
     if (state.isDesktop) {
-      // Tab selects; Enter edits. Except closeMenu's focus return to the
-      // right-clicked member: it must not collapse the multi-selection the menu
-      // just acted on. A real Tab onto a member still selects it.
+      // Tab selects; Enter edits — except closeMenu's focus return, which must not collapse the multi-selection.
       if (!(menuReturnFocus && multiSel.size > 1 && multiSel.has(note.id))) selectNote(note.id);
       return;
     }
