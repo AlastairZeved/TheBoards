@@ -1,30 +1,10 @@
 
 const { ok, summary } = require('./lib');
-/* The design contract, falsifiable (PRD §9.6): parse the SHIPPED files and
- * reproduce every table in UIUX §2 by recomputing WCAG relative luminance from
- * the declared hexes — ranges asserted at their worst extremes (UIUX §2.2,
- * §16 item 10). Node-only, no browser, no dependencies.
- *
- * The expectations here are B58's scene — the second swap: the canvas is the
- * deep #020812, the band and the Parking Lot close both ends of the sheet in
- * the water field, and the sand is retired from the application. Against the
- * pre-swap tree this file fails, and it goes green only as the swap lands —
- * the same test-first discipline the recolor itself shipped under. It also
- * pins the five colour sync points (PRD §9.5.1), the accent placement rule
- * (UIUX §2.6) with B59's primary, self-hosting (UIUX §13.1), the shipped
- * cache (B36), the scratch pair that moves together or not at all (B53,
- * pole-flipped on the lot by B58), and the sw-update.js marker pair
- * (UIUX §16.3).
- *
- * Since B67 (issue #96) the ladder has rotated per board type — and since
- * issue #168 the Calendar view carries a fifth binding of its own. Every §2
- * table below is asserted against all five with one expected number, because
- * the rotations moved no luminance; only §4.3's alpha composites are stated
- * per ladder. The palette is therefore parsed per scope rather than flat: see
- * propsIn() below.
- *
- * Run: node test/tokens.js
- */
+/* The design contract, falsifiable (PRD §9.6): parse the shipped files and
+ * recompute UIUX §2's tables (WCAG luminance over the declared hexes) across
+ * all five ladders (B58, B67, issue #168), plus the colour sync points, accents,
+ * self-hosting, cache (B36), scratch pair (B53), and sw-update markers.
+ * Node-only. Run: node test/tokens.js */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -34,10 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const read = f => { try { return fs.readFileSync(path.join(ROOT, f), 'utf8'); } catch (e) { return ''; } };
 const css = read('styles.css');
 const html = read('index.html');
-// issue #182: app.js is now the module entry; source-text pins must see the
-// whole app. `app` is the ordered concatenation of the split modules (the
-// entry re-exporting each keeps load order = this order), so every pin matches
-// whichever module now holds the text it asserts.
+// app.js is the module entry: concatenate the split modules so source-text pins see the whole app (issue #182).
 const app = [
   'state.js', 'persistence.js', 'geometry.js', 'render.js',
   'interactions.js', 'menus.js', 'export.js', 'boards.js', 'app.js',
@@ -68,19 +45,13 @@ const mix = (fg, bg, a) => {
 const r2 = x => Math.round(x * 100) / 100;
 const r4 = x => Math.round(x * 10000) / 10000;
 
-/* ---- The declared palette, parsed from styles.css ------------------------
- * Parsed PER SCOPE since B67: the ladder has three bindings, and a flat
- * last-wins scan would read whichever came last in the file as if it were
- * :root's. Comments are stripped first so a brace inside one cannot end a
- * block early; `[^{}]*` then matches innermost rules only, which is what a
- * custom-property block is. */
+/* ---- The declared palette, parsed from styles.css ---
+ * Parsed per scope since B67; comments are stripped first so braces inside one can't end a block early. */
 const cssBody = css.replace(/\/\*[\s\S]*?\*\//g, '');
 const cssBlocks = [];
 for (const m of cssBody.matchAll(/([^{}]+)\{([^{}]*)\}/g))
   cssBlocks.push([m[1].trim().replace(/\s+/g, ' '), m[2]]);
-// Every 6-digit custom property declared in blocks whose selector list mentions
-// `needle`. Only 6-digit hexes count — a 3-digit shorthand or a var() alias is
-// invisible here, and would be a way to smuggle a value past this witness.
+// Every 6-digit custom property declared in blocks whose selector list mentions `needle`; 3-digit or var() aliases are invisible here.
 const propsIn = needle => {
   const out = {};
   for (const [sel, body] of cssBlocks) {
@@ -92,9 +63,7 @@ const propsIn = needle => {
 const declared = propsIn(':root');
 const allHexes = new Set([...css.matchAll(/#[0-9a-fA-F]{6}\b/g)].map(m => m[0].toLowerCase()));
 
-/* The ladder (UIUX §2.2 under B58) and its satellites. tokens.js restates the
-   VALUES on purpose: it is the independent witness — if styles.css and
-   UIUX §2 ever disagree, one of the two fails here. */
+/* The ladder (UIUX §2.2 under B58) and its satellites; independent witness against styles.css. */
 const T = {
   deep: '#020812', chrome: '#020812', card: '#08152c', frame: '#698ebf', note: '#a0d4da',
   waterTop: '#34697f', waterMid: '#255265', waterBot: '#163646',
@@ -109,24 +78,12 @@ const T = {
   tabRemind: '#e6c2c9',   // the Remind tab's fill — B126's pink, the rung's reference value (§2.6.4, B127)
   tabDelete: '#ebc2b6',   // the Delete tab's fill, warm danger family at the shared rung (§2.6.4, B127)
 };
-/* B127 (issue #241): the four tab fills share the note rung 0.5962. --tab-complete
-   keeps B67's per-type rotation (one derived value per ladder, in the ladder's
-   frame-family hue); the other three are fixed, like the tokens they superseded. */
+/* B127 (issue #241): the four tab fills share the note rung 0.5962; --tab-complete rotates per ladder (B67), the other three are fixed. */
 const TAB_COMPLETE = {
   'To-Do': '#becce2', 'Idea': '#b3d2c3', 'Note': '#d3c6e0',
   'Learning': '#dfc4ce', 'Calendar': '#dbc8b3',
 };
-/* B67 (issue #96): the same ladder at two more hues, one per board type. Each
-   rung reproduces the To-Do rung's WCAG relative luminance to the 4dp UIUX §2.2
-   prints — the ladder's one axis is literally unmoved — so every ratio in
-   §2.2/§2.3/§2.5/§2.7 below is asserted against ALL THREE with the same
-   expected number. (OKLCH lightness and chroma were the aiming coordinates,
-   not the pinned ones; they cannot both be exact across a hue change, and
-   UIUX §2.2.2 prints the residuals. Luminance is what this file measures,
-   because luminance is what the ratios are made of.) Only §4.3's alpha
-   composites move (≤0.04, from 8-bit quantisation of the mix), and those are
-   stated per ladder in [8]. `sel` is the scope styles.css binds them under;
-   To-Do has no block because To-Do IS :root. */
+/* B67 (issue #96): each ladder reproduces the To-Do rung's luminance to 4dp, so ratios hold on all three; only §4.3's alpha composites move (stated per ladder in [8]). sel is the CSS scope. */
 const LADDER = {
   'To-Do': { sel: ':root', deep: T.deep, card: T.card, frame: T.frame, note: T.note,
              waterTop: T.waterTop, waterMid: T.waterMid, waterBot: T.waterBot },
@@ -141,13 +98,7 @@ const LADDER = {
   'Learning': { sel: '#board[data-cat="learning"]',
              deep: '#11040b', card: '#260e12', frame: '#b57a9b', note: '#e6c2c9',
              waterTop: '#855562', waterMid: '#6a414c', waterBot: '#472a35' },
-  // The fifth ladder — the Calendar, orange (issue #168). Bound on #cal-view the
-  // way To-Do binds on :root (the calendar is a body-level section, and nothing
-  // inside it carries data-cat), so the rebinding re-scopes exactly the calendar
-  // chrome. Same axis: every rung reproduces the To-Do rung's luminance to 4dp
-  // and its 2dp ratios; the arc runs ~47-66deg. Unlike the other rotations it
-  // has no .board-cat/.card-drag-ghost mirrors — no cards render inside it —
-  // so it is excluded from the section-tray loops below.
+  // The fifth ladder — the Calendar, orange (issue #168), bound on #cal-view alone; excluded from the section-tray loops (no board cards inside).
   'Calendar': { sel: '#cal-view',
              deep: '#110501', card: '#251002', frame: '#b48158', note: '#e3c6aa',
              waterTop: '#815a42', waterMid: '#694432', waterBot: '#462d1a' },
@@ -245,10 +196,7 @@ console.log('\n[1b] The ladder rotates — five bindings, one axis (UIUX §2.2.2
     /\.card-drag-ghost\[data-cat="idea"\]/.test(css) &&
     /\.card-drag-ghost\[data-cat="unsorted"\]/.test(css) &&
     /\.card-drag-ghost\[data-cat="learning"\]/.test(css));
-  // A section's cards draw the water's upper fall, so the two stops they read
-  // must agree with the board's — one hue, not two. The drag ghost is a single
-  // card with no tray, so it takes only these two. The Calendar is excluded:
-  // no board cards render inside it (nothing there carries data-cat).
+  // Section cards draw the water's upper fall and must agree with the board's; the drag ghost takes only these two; Calendar excluded.
   for (const name of LADDER_NAMES.filter(n => n !== 'To-Do' && n !== 'Calendar')) {
     const lad = LADDER[name], cat = lad.sel.match(/"([^"]+)"/)[1];
     const cardScope = propsIn(`.board-cat[data-cat="${cat}"]`);
@@ -256,10 +204,7 @@ console.log('\n[1b] The ladder rotates — five bindings, one axis (UIUX §2.2.2
       cardScope['--water-top'] === lad.waterTop && cardScope['--water-mid'] === lad.waterMid,
       JSON.stringify(cardScope));
   }
-  // issue #107 (B72): each rotating section is a framed, tinted tray in its own
-  // family, so it also rebinds --frame (its inset frame) and --card (its ground)
-  // to the board's — the barrier is the family's, not the chrome's. Calendar
-  // excluded, same reason as above.
+  // issue #107 (B72): each rotating section rebinds --frame and --card to its family; Calendar excluded.
   for (const name of LADDER_NAMES.filter(n => n !== 'To-Do' && n !== 'Calendar')) {
     const lad = LADDER[name], cat = lad.sel.match(/"([^"]+)"/)[1];
     const scope = propsIn(`.board-cat[data-cat="${cat}"]`);
@@ -274,11 +219,7 @@ console.log('\n[1b] The ladder rotates — five bindings, one axis (UIUX §2.2.2
     for (const dead of ['--ink-light', '--ink-dark', '--accent-restore', '--accent-page', '--danger', '--highlight', '--reminder', '--carried'])
       ok(`${name}: ${dead} is not rebound per board type`, !(dead in decl), decl[dead]);
   }
-  // issue #168: the Calendar ladder is bound on #cal-view alone. The section is
-  // a body-level sibling of #board-view (so it inherits no board scope), and
-  // the day cards it builds carry no data-cat — nothing inside re-scopes the
-  // eight rungs, or the orange would smear onto board renderings and the
-  // rebinding would leak past the view.
+  // issue #168: #cal-view binds the Calendar ladder alone; nothing inside carries data-cat, so it can't leak into board renderings.
   ok('#cal-view is a body-level section, not a child of #board-view (issue #168)',
     /<\/section>\s*(?:<!--[\s\S]*?-->\s*)?<section id="cal-view"/.test(html));
   {
@@ -369,10 +310,7 @@ console.log('\n[4] Edges, rules and hairlines — every adjacency at the worst e
     ok(`note / note edge — dark ink on the note = 11.84 (${lname})`,
       r2(contrast(n, T.inkDark)) === 11.84, String(r2(contrast(n, T.inkDark))));
   }
-  // B58's structural inversion: the band's water darkens to its bottom stop at
-  // the rule, meeting the deep at 1.58 — under the 3:1 fill floor — so the
-  // band's rule is LOAD-BEARING now, and must clear 3:1 on both its grounds.
-  // B67 rotated the hue and left this seam exactly where B58 put it.
+  // B58: the band's water meets the deep at 1.58 (under the 3:1 floor), so the band rule is load-bearing; B67 rotated the hue only.
   for (const lname of LADDER_NAMES) {
     const { deep, frame, waterBot } = LADDER[lname];
     ok(`the band/canvas seam fails by fill at the dark extreme (1.58): the rule must carry it (${lname})`,
@@ -386,11 +324,7 @@ console.log('\n[4] Edges, rules and hairlines — every adjacency at the worst e
   // B61: both ends of the sheet close with the same line.
   ok('#lot-rule is drawn in --frame — the same idiom at both ends (B61)',
     /#lot-rule\s*{[^}]*background:\s*var\(--frame\)/s.test(css));
-  // B83: the board-action tabs are the band label's flat box — --frame filled,
-  // ink rebound to --ink-dark via .on-light (the band label's pairing, and the
-  // retired handle's before it). Deliberately not --accent-page, which B59 gave
-  // to the controls that MAKE a board (both are on screen at once on desktop).
-  // The fill's separation is the pair already published above.
+  // B83: board-action tabs are the band label's flat box (--frame fill, --ink-dark via .on-light), not --accent-page (B59).
   ok('the board-action tab is --frame filled, ink via var(--ink) rebound by .on-light (B83)',
     /\.board-action\s*{[^}]*background:\s*var\(--frame\)[^}]*}/s.test(css) &&
     /\.board-action\s*{[^}]*color:\s*var\(--ink\)[^}]*}/s.test(css));
@@ -461,14 +395,7 @@ console.log('\n[5b] The highlight wash — value, dark-ink contrast, note-surfac
 
 console.log('\n[5c] The note toolbar\'s four tab fills — one luminance rung (UIUX §2.6.4, B127)');
 {
-  // B127: Complete · Highlight · Remind · Delete share the note rung 0.5962 —
-  // the rung B126's pink already carries. Each fill keeps its own hue family;
-  // the icon outline on every fill is --ink-dark. --tab-complete keeps B67's
-  // per-type rotation (a derived value per ladder, in the ladder's frame-family
-  // hue); the other three are fixed. The tokens they superseded keep their own
-  // duties and their own published ratios: --frame the card border/rules (B61,
-  // 5.70 board-action), --highlight the wash (13.27, §2.6.1), --danger menu
-  // text and the .sel-btn fill (§2.6).
+  // B127: Complete · Highlight · Remind · Delete share the note rung 0.5962; each keeps its hue family, icon outline --ink-dark; --tab-complete rotates (B67).
   const need = {
     '--tab-complete': T.tabComplete, '--tab-highlight': T.tabHighlight,
     '--tab-remind': T.tabRemind, '--tab-delete': T.tabDelete,
@@ -489,9 +416,7 @@ console.log('\n[5c] The note toolbar\'s four tab fills — one luminance rung (U
     ok(`${name}: --tab-complete luminance is the shared rung 0.5962`,
       r4(lum(hex)) === 0.5962, String(r4(lum(hex))));
   }
-  // The icon outline on every fill is --ink-dark; the ratios UIUX §2.6.4
-  // publishes — 11.84 everywhere except the Idea and Note ladders' Complete
-  // tab, where 8-bit quantisation of the derived hex leaves 11.83.
+  // The icon outline on every fill is --ink-dark; ratios are 11.84 (11.83 on Idea/Note Complete due to 8-bit quantisation).
   const rows = [
     ['To-Do --tab-complete', T.tabComplete, 11.84],
     ['Idea --tab-complete', TAB_COMPLETE['Idea'], 11.83],
@@ -527,11 +452,7 @@ console.log('\n[5c] The Remind tab pink — value, dark-ink contrast, clock plac
   // It carries the note's dark ink at B126's published 11.84:1 (UIUX §2.6.2).
   ok('--reminder with --ink-dark = 11.84', r2(contrast(T.reminder, T.inkDark)) === 11.84,
     String(r2(contrast(T.reminder, T.inkDark))));
-  // A reminder is a NOTE component, not a chrome accent: it fills the active
-  // clock on the note (UIUX §2.6.2 — the accent placement rule does not reach it).
-  // B127 moved the tab FILL to its own token (--tab-remind, same value);
-  // B132 moved the GLOW to the card frame in its own yellow — the tab fills,
-  // never blooms, and no bloom reads --reminder anywhere.
+  // A reminder is a note component, not a chrome accent (UIUX §2.6.2); B127 gave the tab its own fill, B132 the card glow.
   ok('--tab-remind fills the active clock (.note.reminder .note-clock)',
     /\.note\.reminder \.note-clock\s*{[^}]*background:\s*var\(--tab-remind\)/s.test(css));
   ok('the active Remind tab takes NO bloom — no box-shadow on .note-clock (B132)',
@@ -655,10 +576,7 @@ console.log('\n[7] Dark-only: one theme, and the retired tokens stay retired (UI
     /--elevation-up:\s*0 -2px 8px rgb\(0 0 0 \/ 0\.45\)/.test(css) &&
     /html:not\(\.desktop\) #list-view\s*{[^}]*box-shadow:\s*var\(--elevation-up\)/s.test(css) &&
     !/box-shadow:\s*0 -2px 8px/.test(cssBody));
-  // Issue #439: the sections' falloff is ONE token, declared on the ladder
-  // ROOTS. A var() inside a custom property resolves where that property is
-  // declared, so a :root declaration would freeze the To-Do stop on every
-  // ladder — the home is the pin, not just the value (UIUX §2.8).
+  // Issue #439: the sections' falloff is declared on the ladder roots, not :root (var() resolves where declared).
   {
     const falloffBlocks = cssBlocks.filter(([, body]) => /--water-falloff\s*:/.test(body));
     ok('--water-falloff is declared exactly once (UIUX §2.8, issue #439)', falloffBlocks.length === 1);
@@ -690,15 +608,7 @@ console.log('\n[8] The scratch pair moves together: 0.62 over 0.12, both poles (
   ok('the pair moves together, never separately', veil === burial);
   ok('no 0.97 veil and no 0.40 burial survive',
     !/opacity:\s*0\.97/.test(css) && !/color:\s*rgb\(var\(--ink-a\)\s*\/\s*0\.4\)/.test(css));
-  // The note keeps its dark-ink strike; the lot's flips to light ink on the
-  // water (B58) — B53's law is pole-independent, and the numbers prove it.
-  //
-  // This is the ONE table B67 moves. A strike is an alpha composite, so its
-  // ratio is a function of the ground's channels and not of its luminance
-  // alone: rotating the hue re-quantises the mix and the number shifts in the
-  // second decimal. The values are stated per ladder rather than averaged,
-  // and the law — every mark above the 3:1 floor, every burial a smudge — is
-  // asserted separately so it cannot be satisfied by editing a constant.
+  // The note keeps its dark-ink strike; the lot's flips to light ink (B58). Strike ratios are stated per ladder because alpha composites shift with hue; the 3:1 floor and burial smudge law are asserted separately.
   const MARKS = {
     'To-Do': { note: 4.53, top: 3.19, mid: 4.08, bot: 5.47, buriedNote: 1.28, buriedTop: 1.29 },
     'Idea':  { note: 4.51, top: 3.22, mid: 4.11, bot: 5.49, buriedNote: 1.27, buriedTop: 1.30 },
@@ -737,19 +647,12 @@ console.log('\n[8] The scratch pair moves together: 0.62 over 0.12, both poles (
 
 console.log('\n[8b] The note toolbar minimum width — one number, JS and CSS agree (UIUX §4.5, B84)');
 {
-  // NOTE_MIN_W in app.js is at once the wrap-cap floor, the drag/resize floor and
-  // the CSS .note-text min-width; B84 says one number does all jobs, so they must
-  // not drift. This is the guard the value has no other reason to stay in sync.
+  // NOTE_MIN_W in app.js is the wrap-cap, drag/resize floor and CSS min-width (B84); this guard keeps them in sync.
   const jsMin = Number((app.match(/const NOTE_MIN_W\s*=\s*(\d+)/) || [])[1]);
   const cssMin = Number((css.match(/\.note-text:not\(:empty\)\s*{[^}]*min-width:\s*(\d+)px/) || [])[1]);
   ok('NOTE_MIN_W is a real minimum, not the old 60', jsMin >= 120, String(jsMin));
   ok('the CSS .note-text min-width equals NOTE_MIN_W', jsMin === cssMin, `js=${jsMin} css=${cssMin}`);
-  // The row is four flat tabs (Remind joined per issue #240), delete
-  // last in --danger as a fill (not accent text). Bite-proof (QA FAIL F2):
-  // read the makeNoteToolbar BODY and assert the ROW MEMBERSHIP — exactly
-  // four mk() tabs in the B126 order, the clock third with its aria-pressed.
-  // Literal-existence checks passed against the base three-tab source too
-  // ('note-clock' was the corner clock there); this cannot.
+  // The row is four flat tabs (Remind joined per issue #240), Delete last; read makeNoteToolbar's body to assert membership and order.
   const tbFn = (app.match(/function makeNoteToolbar\([^)]*\)\s*\{[\s\S]*?\n\}/) || [''])[0];
   const tabs = [...tbFn.matchAll(/mk\('([-\w]+)'/g)].map(m => m[1]);
   ok('makeNoteToolbar draws exactly four tabs: Complete · Highlight · Remind · Delete (B126 order)',
@@ -913,9 +816,7 @@ console.log('\n[10] Self-hosted type, drawn icon, shipped cache (UIUX §13, B36,
   ok('the month view lives in #cal-view below the stack; the grid is Sunday-first 7-col (issue #191)',
     /id="cal-month"/.test(html) && /calMonth: document\.getElementById\('cal-month'\)/.test(app) &&
     /#cal-month \{/.test(css) && /grid-template-columns: repeat\(7, 1fr\)/.test(css));
-  // Re-pinned deliberately for issue #484 (B179): the squares are the day's
-  // events and the only marker, so the grid draws no dot; this replaces
-  // issue #191's pin of one --accent-page dot per event-bearing day.
+  // Re-pinned for issue #484 (B179): squares are the day's events and only marker; the grid draws no dot.
   ok('the month grid draws no dots — squares are the only marker (B179)',
     !/\.mo-dot/.test(css) && !/mo-dot/.test(app) && !/calHasEvents/.test(app));
   // --- Issue #363 (B153): the top section deleted — the day head above the
@@ -1041,10 +942,7 @@ console.log('\n[10] Self-hosted type, drawn icon, shipped cache (UIUX §13, B36,
     /function calWeekOf\(anchor\)[\s\S]*?return calWindow\(7, start\)/.test(app) &&
     /const days = calWeekAnchor \? calWeekOf\(calWeekAnchor\) : calWindow\(CAL_FUTURE_DAYS \+ 1\);/.test(app) &&
     /anchor\.getDate\(\) - anchor\.getDay\(\)/.test(app));
-  // Re-pinned deliberately for issue #490 (B124, issue #237): the calendar PDF
-  // export, export.js's only calDayName caller, was dead code and is deleted;
-  // reuse is now proved in boards.js alone: it calls the state.js helper and
-  // defines no copy of its own.
+  // Re-pinned for issue #490 (B124, issue #237): the dead calendar PDF export is deleted; reuse is proved in boards.js alone.
   ok('issue #432: shared lookup, date, category and reference helpers live in state.js and are reused',
     ['noteRec', 'lotRec', 'live', 'boardsOf', 'eventsOf', 'pad2', 'calMD', 'calDayName',
       'CALKEY_DATE', 'BOARD_CATS', 'GRID_ORDER', 'catOf', 'splitLines', 'REF_W']
@@ -1138,9 +1036,7 @@ console.log('\n[10] Self-hosted type, drawn icon, shipped cache (UIUX §13, B36,
   // date's squares, so the writer's signature names them.
   ok('the mirror has one writer and a self-recorded span (R5\'s line identity)',
     /function syncMirror\(board, squares\)/.test(app) && /board\.calReq = mirrored\.length/.test(app));
-  // The squares feed the mirror both ways (B179): squaresOf is the one reader,
-  // both mirror writers call it, and a square's commit re-syncs its date and
-  // repaints a board that is on screen — on the discard path and the save path.
+  // The squares feed the mirror both ways (B179): squaresOf is the one reader; a square's commit re-syncs its date and repaints a visible board.
   const syncDateFn = (app.match(/export async function syncDateMirror\(dateKey\)\s*\{[\s\S]*?\n\}/) || [''])[0];
   const writeThroughFn = (app.match(/export async function writeThroughRequirements\(board, before\)\s*\{[\s\S]*?\n\}/) || [''])[0];
   const calEditFn = (app.match(/function startCalNoteEdit\(block, rec\)\s*\{[\s\S]*?\n\}/) || [''])[0];
@@ -1149,10 +1045,7 @@ console.log('\n[10] Self-hosted type, drawn icon, shipped cache (UIUX §13, B36,
     /squaresOf\(/.test(syncDateFn) && /squaresOf\(/.test(writeThroughFn) &&
     (calEditFn.match(/await syncDateMirror\(rec\.day\);\s*repaintVisibleBoard\(\);/g) || []).length === 2,
     [syncDateFn, writeThroughFn, calEditFn].map(f => f.slice(0, 50)).join(' | '));
-  // A square's visible text alone decides the discard: the commit never reads
-  // the hidden `rem` (B180). And a square shows its `next` as stored, a bare
-  // YYYY-MM-DD date included: squareText's whole body is that one return, so
-  // any test applied inside it fails the pin (B181).
+  // A square's visible text alone decides the discard (B180); it shows next as stored, bare YYYY-MM-DD included (B181).
   const squareTextFn = (read('state.js').match(/export function squareText\(r\)\s*\{[\s\S]*?\n\}/) || [''])[0];
   ok('clearing a square\u2019s visible text deletes it whatever its hidden `rem` holds (B180), and a square shows its `next` as stored, a bare date included (B181)',
     /if \(!next\) \{/.test(calEditFn) && !/rec\.rem/.test(calEditFn) &&
@@ -1204,9 +1097,7 @@ console.log('\n[10] Self-hosted type, drawn icon, shipped cache (UIUX §13, B36,
     /if \(body\.hasAttribute\('contenteditable'\)\) return;/.test(app));
   const external = /https?:\/\//;
   ok('no CDN URL in styles.css', !external.test(css.replace(/http:\/\/www\.w3\.org/g, '')));
-  // Social/AEO metadata (issue #244) carries absolute URLs by design — og:image,
-  // twitter:image, og:url and canonical are consumed by scrapers, never fetched
-  // by the page. Strip those four tags before the no-CDN sweep.
+  // Social/AEO metadata (issue #244) carries absolute URLs by design; strip those tags before the no-CDN sweep.
   const headMeta = /<meta (?:property="og:(?:url|image)"|name="twitter:image")[^>]*>|<link rel="canonical"[^>]*>/g;
   ok('no CDN URL in index.html', !external.test(html.replace(headMeta, '')));
   ok('no CDN URL in sw.js or manifest.json', !external.test(sw) && !external.test(read('manifest.json')));

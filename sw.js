@@ -1,6 +1,6 @@
 /* Service worker — cache-first app shell, fully offline (PRD §3 / §6.8).
    Version-stamped cache; old caches are cleaned on activate. */
-const CACHE = 'zeved-boards-v166';       // bump when shipped app.js/styles.css or any module changes
+const CACHE = 'zeved-boards-v167';       // bump when shipped app.js/styles.css or any module changes
 const ASSETS = [
   '.',
   'index.html',
@@ -42,11 +42,7 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-/* Stale-while-revalidate, still cache-first: a warm hit returns without
-   waiting on the network while a fetch overwrites the entry for the next
-   launch. `install` re-runs only when this file's bytes change, so a missed
-   CACHE bump would otherwise be permanent. The bump still stands: it lands an
-   update on the next launch, not the one after; this is the net under it. */
+/* Stale-while-revalidate: a warm hit returns without waiting on the network while a fetch refreshes it for the next launch. */
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;

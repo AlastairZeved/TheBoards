@@ -2,29 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- interactive-widget=resizes-visual: the soft keyboard resizes the visual
-       viewport only, leaving window.innerHeight (and so the sheet) still while
-       a note is being written. See DECISIONS B28. -->
+  <!-- interactive-widget=resizes-visual: the soft keyboard resizes only the visual
+       viewport, leaving window.innerHeight (and the sheet) still while writing (B28). -->
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no, interactive-widget=resizes-visual">
-  <!-- One theme, one value (B48 halves B11): the OS chrome around the app is
-       the room behind the page, and the room is the sky — the band's #020812
-       doing B52's second job at the platform edge. -->
+  <!-- theme-color: the room behind the page is the deep (B48/B52). -->
   <meta name="theme-color" content="#020812">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Zeved Boards</title>
-  <!-- Social/AEO metadata (issue #244, audit #247 P2): description transcribed
-       verbatim from manifest.json / The Docket/PRD.md §2.2. og:image is absolute —
-       scrapers resolve relative URLs against the page, not always reliably. -->
-  <!-- CSP derived from shipped code (audit #246 finding 1, owner-approved;
-       hardened 2026-10-06, issue #369): index.html ships zero inline scripts,
-       styles, or on*= handlers (grep 2026-09-17); styles.css loads same-origin
-       fonts and data: SVG noise backgrounds, hence img-src data:. JS CSSOM
-       styling is not CSP-gated. object-src 'none' (no plugin/embed surface in
-       shipped code), base-uri 'self' (no <base> tag ships), form-action
-       'self' (no cross-origin form target ships) — added the same way the
-       original policy was derived: from what the shipped code does. -->
+  <!-- Social/AEO metadata (issue #244): description from manifest/PRD §2.2; og:image is absolute. -->
+  <!-- CSP derived from shipped code (owner-approved; issue #369): no inline scripts/styles/on*; styles.css loads same-origin fonts and data: SVG backgrounds; object-src none, base-uri self, form-action self; Trusted Types for script. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; require-trusted-types-for 'script'">
   <meta name="description" content="A bounded page where a thought becomes a framed, movable, scalable note the instant it is typed.">
   <meta property="og:title" content="Zeved Boards">
@@ -49,42 +37,24 @@
 <body>
   <!-- Board view: the single scaled page. Zero chrome (UIUX §1). -->
   <div id="board-view">
-    <!-- Wide-only board rail (B96): a sunken, always-visible pane. Sits outside
-         #board, so the gesture recognizer never sees its events; hidden from AT
-         off-wide too. -->
+    <!-- Wide-only board rail (B96): sunken, always-visible pane outside #board, so the recognizer never sees it. -->
     <aside id="pane" class="on-dark" aria-label="Boards">
-      <!-- B118 (issue #211): the collapsed All-Boards face — B99's rail grammar
-           on the pane. One tap expands; the pane's own name reads vertically.
-           The expanded pane's Go Back control returns to this collapsed face. -->
+      <!-- B118: the collapsed All-Boards face; one tap expands; Go Back returns here. -->
       <button type="button" id="pane-rail" aria-label="All Boards" aria-expanded="false"
               hidden>
         <span class="cdot" aria-hidden="true"></span>
         <span class="vlabel" aria-hidden="true">All Boards</span>
       </button>
-      <!-- B151 (issue #353): the pane's way off reads `Go Back`, no arrow
-           glyph — the label alone renders (B134's seat stands, B135's
-           mirrored mark retires). -->
+      <!-- B151: the way off reads Go Back, text alone. -->
       <div id="pane-cards"></div>
       <button type="button" id="pane-collapse" class="cal-act on-light" aria-label="Go Back"
               hidden></button>
     </aside>
 
-    <!-- The one logical 900x1000 page. transform:scale() applied in JS.
-         .on-dark binds the ink pole for the water (UIUX §2.3); the lot and
-         each note rebind .on-light at their own boundary. -->
+    <!-- The 900x1000 logical page (scaled in JS); .on-dark binds the ink pole for the water (UIUX §2.3). -->
     <div id="board" class="on-dark" role="application" aria-label="Board" aria-roledescription="spatial board">
 
-      <!-- The four permanent anchors (PRD §6.1). contenteditable is toggled on
-           in JS only while editing, so the gesture recognizer owns tap/drag/
-           long-press without fighting native focus.
-
-           The top band is drawn furniture, independent of content: a section
-           ABOVE its rule (B47) — content, then the rule as the band's bottom
-           edge, full width, with each header hanging just below it as a tight
-           tab in the rule's own ink (B76) — the exact mirror of the Parking
-           Lot closing the sheet's other end. The rule follows the zones in DOM
-           order so it draws over a zone's overflowing content, and the card,
-           last, occludes the rule. -->
+      <!-- The four permanent anchors (PRD §6.1); contenteditable is toggled only while editing. The band is drawn furniture above its rule (B47, B76). -->
       <div id="band-fill" aria-hidden="true"></div>
 
       <div class="band-zone" id="zone-components">
@@ -105,23 +75,7 @@
            data-placeholder="What&rsquo;s up?" tabindex="0"
            role="textbox" aria-multiline="true" aria-label="Title"></div>
 
-      <!-- The board's own actions, declared where a gesture used to hide them
-           (issue #126, B83; four tabs since B95 — two on wide since B119, where
-           "All Boards" retires: the left rail
-           already lists every category with every board). A flat-tab row
-           hovering just above the Parking Lot — the mirror, at the sheet's
-           other end, of the band's header tabs. "All Boards" toggles the list
-           / lot-grid; "Export" opens the PDF · JSON choice; "Import"
-           opens the file picker for a JSON backup. Native buttons with their
-           own clicks: the recognizer ignores #board-actions through the
-           onPointerDown passthrough (the #lot-menu precedent), so it earns no
-           classifyTarget branch. The container is pointer-events:none like a
-           .band-zone, so bare canvas beside the tabs still captures a note;
-           only the tabs (and their UIUX §6 hit collars) are live. Glyph + label
-           are filled from state.js's GLYPH/COPY; render.js re-states the
-           toggle's label. .on-light rebinds the ink to --ink-dark on the
-           --frame fill. The import input is the mechanism, never a control:
-           display:none by nature of its work, driven only by the Import tab. -->
+      <!-- Board actions (B83): four tabs on mobile, two on wide (B119); container is pointer-events:none so bare canvas still captures; labels filled from GLYPH/COPY. -->
       <div id="board-actions" role="group" aria-label="Board actions">
         <button type="button" class="board-action on-light" id="action-boards"></button>
         <button type="button" class="board-action on-light" id="action-export"></button>
@@ -130,49 +84,25 @@
       </div>
       <input type="file" id="import-file" accept=".json,application/json" hidden>
 
-      <!-- Parking Lot zone (PRD §6.5). Unframed stacked lines on the water
-           (B58); .on-dark keeps the light pole at the section's edge
-           (UIUX §2.3). -->
+      <!-- Parking Lot (PRD §6.5): unframed lines on the water (B58). -->
       <div id="lot" class="on-dark" data-anchor="lot">
         <div id="lot-rule" aria-hidden="true"></div>
         <div id="lot-header" aria-hidden="true">Parking Lot</div>
         <div id="lot-items"></div>
-        <!-- The All-Boards picker (issue #112 / B74; every picker surface since
-             issue #157 / B100): the "All Boards" tab takes over the Parking Lot
-             region as a 2x2 category grid, at the lot's current height. A
-             transient nav surface drawn OVER the lot — it never replaces the
-             board's own parking-lot data (#lot-items), which returns intact
-             when the menu is dismissed. -->
+        <!-- The All-Boards picker (B74/B100): 2x2 category grid over the lot; never touches parkingLot data. -->
         <div id="lot-menu" class="on-dark" role="menu" aria-label="All boards" hidden></div>
       </div>
 
-      <!-- Free-canvas notes are injected here by app.js, absolutely positioned. -->
+      <!-- Free-canvas notes are injected here by render.js, absolutely positioned. -->
     </div>
   </div>
 
-  <!-- Board list view (PRD §6.7 / UIUX §10): the only other screen, on the
-       room's own ground (B52). No visible page heading — the four category
-       heads say where you are, and the screen's own name is carried by this
-       section's aria-label, for the readers that need one (issue #95, B66). -->
+  <!-- Board list view (PRD §6.7 / UIUX §10) on the room's ground (B52); no heading, named by aria-label (B66). -->
   <section id="list-view" class="on-dark" hidden aria-label="Boards">
     <div id="list-rows" role="list"></div>
   </section>
 
-  <!-- Calendar view (issue #145): the rolling 30-day stack, the third screen.
-       The owner's exit control, renamed and reseated by B134 (issue #259) and
-       renamed Go Back by B151 (issue #353), is its visible way off — Go Back
-       alone, rendered at the very BOTTOM of
-       the view, below the month view, anchored left, reading `Go Back`;
-       Export remains reachable elsewhere and All Boards via the picker/rail.
-       The stack renders one day card per rolling date; the window is computed
-       at render and nothing is stored.
-       Wide (issue #158, B99): the calendar is the mockup-6 standing RAIL —
-       always visible at the viewport's right edge, its label reading
-       vertically; tapping it expands the panel. The rail
-       chrome lives inside #cal-view so one element carries both states:
-       #cal-rail is the collapsed face, #cal-top+#cal-stack the expanded
-       panel's; on mobile both rail chrome pieces are inert (display:none)
-       and the section behaves exactly as before. -->
+  <!-- Calendar view: the rolling 30-day stack. Go Back is the exit (B151); on wide it is the standing rail (B99). -->
   <section id="cal-view" class="on-dark" hidden aria-label="Calendar">
     <button type="button" id="cal-rail" aria-label="Calendar Board" aria-expanded="false"
             hidden>
@@ -180,18 +110,8 @@
       <span class="vlabel" aria-hidden="true">Calendar Board</span>
       <span class="cdate" aria-hidden="true"></span>
     </button>
-    <!-- Issue #363: the top day-note section (#cal-frame, issues
-         #329/#331/#336) is DELETED on every tier. The header band below is
-         the expanded face's first content (the day head moved into it,
-         issue #382); the day-note squares render inside the day cards of
-         #cal-stack below. -->
-    <!-- Issue #382: the face's header — the boards' top band in the calendar's
-         own orange (B157): full-width bar, 1px rule, and the date's title card
-         centred on it, overhanging the rule 22px. No Components/Requirements
-         zones, no band label — the issue names neither. The day head
-         (issue #343/#341 composition) is the card's title; fill by
-         renderCalDayhead(). Issue #384 adds the band's "+" — today's adder,
-         seated at the bar's right, to the right of the title card. -->
+    <!-- The old top day-note section is deleted; squares render in the day cards. -->
+    <!-- The face's header: the boards' top band in the Calendar ladder (B157), date title card overhanging the rule, today's "+" at right (B158). -->
     <div id="cal-band">
       <div id="cal-band-rule" aria-hidden="true"></div>
       <div id="cal-band-card">
@@ -199,25 +119,14 @@
       </div>
       <button type="button" id="cal-band-add" class="cal-add" aria-label="Add a note"></button>
     </div>
-    <!-- Issue #384: the Today board body — the "today" field combined with the
-         header. Today's day card leaves the weekly stack and becomes this
-         full-width deep-orange body directly under the band (the title card's
-         own var(--card) fill), extended upward so the card's 22px overhang
-         lands on it — band, card and body read as one little board at the
-         top. Today's day-note squares render here at the day cards' own
-         measure (the + is on the band, not in this row); #cal-stack below
-         carries the remaining rolling dates. -->
+    <!-- The Today board body: today's day card, full-width below the band; squares render here, not in the stack. -->
     <div id="cal-today-board"></div>
     <div id="cal-stack"></div>
     <div id="cal-month" role="group" aria-label="Month view"></div>
-    <!-- B151 (issue #353): the exit control renders LAST — at the view's very
-         bottom, below the month view, anchored left. Reads `Go Back`, no
-         arrow glyph (B134's `Collapse ▶` retires). -->
+    <!-- B151: the exit control renders last, below the month view, anchored left. -->
     <div id="cal-top" role="group" aria-label="Calendar actions">
       <button type="button" class="cal-act on-light" id="cal-back"></button>
-      <!-- B148 (issue #342): the Today control joins the row, anchored right —
-           resets both anchors (month to the current month, the stack to the
-           rolling 30-day window). -->
+      <!-- B148: Today resets both anchors. -->
       <button type="button" class="cal-act on-light" id="cal-today"></button>
     </div>
   </section>

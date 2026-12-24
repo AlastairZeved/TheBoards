@@ -1,4 +1,4 @@
-/* --- 6. Rendering -------------------------------------------------------- */
+/* --- 6. Rendering --- */
 import { COPY, GLYPH, TB_ROW_H, anchorEls, calKey, el, noteRec, state, uuid } from './state.js';
 import { idbGet, idbGetAll, idbPut, saveNow, scheduleSave } from './persistence.js';
 import { applyLayout, applyNoteWidth, effScale, LOGICAL_H, noteK, placeNote, renderX, renderY, setHitInset } from './geometry.js';
@@ -11,15 +11,9 @@ import { catOf } from './boards.js';
 export const noteEls = new Map();           // note.id -> element
 export const lotEls = new Map();            // lotItem.id -> element
 
-/* B8 at rest, not only at blur (PRD §6.2): a frame whose editor never took
-   focus never blurs, so husks already in storage are swept when their board
-   is next drawn (B31). */
+/* B8/B31: sweep empty husks at render, not only at blur (a frame whose editor never took focus never blurs). */
 function sanitizeBoard(board) {
-  /* Skip the record whose editor is open: renderBoard can run inside the 300ms
-     save debounce, when its text lives only in the DOM node and reads as a
-     whitespace husk from stale `current`. The sweep is per-render, so a husk
-     that survives blur is swept on the next one. Notes and lot rows both
-     carry `id`. */
+  /* Skip the record whose editor is open: its text lives only in the DOM during the save debounce. */
   const editingId = (() => {
     const ed = document.activeElement;
     if (!isEditing(ed)) return null;
@@ -35,21 +29,14 @@ function sanitizeBoard(board) {
   return board.notes.length !== n || board.parkingLot.length !== l || linksChanged;
 }
 
-/* The ladder rotates with the board type (B67): styles.css rebinds the token
-   names under #board[data-cat=...], so this attribute is all render.js says
-   about colour (no hex here, UIUX §2.2). catOf() defaults a record without a
-   category to Note, the bucket the list files it in. */
+/* The board type drives the ladder via #board[data-cat] (B67); no colour values here. */
 export function applyBoardCat() {
   el.board.dataset.cat = catOf(state.current);
-  /* B130: #pane sits outside #board's scope, so it carries its own data-cat;
-     the ladder binds by direct id+attribute, so a child's own data-cat never
-     re-scopes the pane. */
+  /* B130: #pane sits outside #board's scope, so it carries its own data-cat. */
   el.pane.dataset.cat = catOf(state.current);
 }
 
-/* B133: the linked To-Do board's title seat is the day's, generated HERE at
-   render and never stored (the stored `title` is ignored): the pinned name
-   plus the board's `cal` date as MM/DD/YY beneath it. */
+/* B133: the linked To-Do board's title is generated at render, never stored. */
 // Exported for boards.js: the card's title seat reads the same pair.
 export const LINKED_TITLE = "Today's To Do";
 export const linkedDate = (calKey) => {
@@ -72,23 +59,10 @@ export function syncViewTitle() {
   }
 }
 
-/* ONLY the linked To Do board's MIRRORED Requirements lines render in read
-   state as square blocks (B163; one-line chips on the phone tier, B164), in
-   the calendar ladder's orange (.req-squares/.req-square, UIUX §2.2.2). The
-   span is mirrorSquaresOf's (state.js): the first `calReq` lines are the
-   mirror's, the rest is the reader's hand and stays plain pre-wrap text. No
-   `calReq` (never synced) renders no squares; syncMirror writes it on its
-   first run and the next render converges (B21's read-site default).
-
-   READ-state only: the string stays the single source of truth. The
-   `.req-mirrored` flag lets enableEditing (interactions.js) restore plain
-   \n-text before focus lands, so commitAnchor's plain-text read stays true. */
+/* The linked To-Do board's mirrored Requirements lines render as squares/chips (B163, B164) in the Calendar ladder; the first calReq lines are the mirror's, the rest are hand-typed text. READ-state only: .req-mirrored lets enableEditing restore plain text before focus. */
 export function paintRequirementsRead(node, board) {
   const lines = (board.requirements || '').length ? board.requirements.split('\n') : [];
-  // A live editor takes the plain paint: squares under a focused anchor would
-  // let the next onInput write their concatenated text into the string the
-  // mirror diffs. A negative calReq (a hand-edited import; export.js admits
-  // any finite number) is clamped to the plain paint, not dropped lines.
+  // A live editor takes the plain paint so onInput can't write squares' text back into the string; negative calReq is clamped.
   const editing = node.hasAttribute && node.hasAttribute('contenteditable');
   const span = (!editing && board.cal && typeof board.calReq === 'number')
     ? Math.max(0, Math.min(board.calReq, lines.length)) : 0;
@@ -121,8 +95,7 @@ export function renderBoard() {
   const linked = !!state.current.cal;
   for (const key of ['title', 'components', 'requirements']) {
     const node = anchorEls[key];
-    // B133: the linked board's generated title seat takes no editor, so it is
-    // no textbox. The same element serves every board; other branches restore.
+    // B133: linked board's generated title takes no editor.
     if (key === 'title' && linked) {
       node.textContent = '';
       const name = document.createElement('span');
@@ -156,10 +129,7 @@ export function renderBoard() {
   applyLayout();
 }
 
-/* The text and scratch-out children (UIUX §4.3) shared by a note, a surfaced
-   echo and a lot row. `editable` is false only for the echo, which is inert
-   (B109) and takes no role; a real text IS an editor (role=textbox,
-   UIUX §12). */
+/* Text and scratch-out children (UIUX §4.3) shared by a note, echo and lot row; editable=false for the inert echo (B109). */
 function makeBody(node, cls, text, editable) {
   const body = document.createElement('div');
   body.className = cls + '-text';
@@ -198,15 +168,11 @@ export function makeNoteEl(note) {
   return node;
 }
 
-/* --- 6.4 The reminder toggle (B104/B109) ---------------------------------- */
+/* --- 6.4 The reminder toggle (B104/B109) --- */
 
-/* The clock toggle is the toolbar's third tab (B104): one tap sets or clears
-   the reminder. Clearing DELETES the key (B21's absence-is-off idiom). The
-   .note-clock class is the hook for the toggle path and the glow selector. */
+/* Clock toggle (B104): one tap sets or clears; clearing DELETES the key (B21). */
 
-/* The clock follows the record; aria carries the state too (UIUX §1). The
-   .reminder CLASS also drives the card glow (B132), so it excludes completed
-   notes, as setCarriedUi does; aria still reads the record. */
+/* The class drives the card glow (B132) and excludes completed notes; aria reads the record. */
 export function setReminderUi(node, note) {
   node.classList.toggle('reminder', note.state !== 'complete' && !!note.reminder);
   const b = node.querySelector('.note-clock');
@@ -216,23 +182,18 @@ export function setReminderUi(node, note) {
   }
 }
 
-/* The carried class is B108's `carriedOn` shadow, recomputed at render against
-   today's key, never stored (B110). Complete wins (B108's completion law).
-   Called from setNoteState too, so completion recomputes it in place. */
+/* Carried class shadows carriedOn (B110); complete wins (B108). */
 export function setCarriedUi(node, note) {
   node.classList.toggle('carried',
     note.state !== 'complete' && !!note.carriedOn && note.carriedOn === calKey(new Date()));
 }
 
-/* The clock's one write (B104): SET or DELETE, never falsed (B21). Shared by
-   this board's note and a surfaced echo's, which writes its source record. */
+/* The clock's one write (B104): SET or DELETE, never falsed (B21). */
 function toggleReminder(rec) {
   if (rec.reminder) delete rec.reminder; else rec.reminder = true;
 }
 
-/* One clock activation (pointer tap or keyboard): commit on release through
-   the B81 drop-guard. An echo's record lives on the source board, so the
-   toggle writes there and recomputes the surfacing. */
+/* One clock activation, committed on release (B81); an echo writes its source record. */
 export function runClockAction(btn) {
   const node = btn.closest('.note');
   if (!node) return;
@@ -252,12 +213,9 @@ export function runClockAction(btn) {
   });
 }
 
-/* --- 6.5 Surfaced reminder cards (B109) -----------------------------------
-   A note with `reminder` set on any board other than today's linked To-Do
-   renders an ECHO there, computed at render time: the record never leaves its
-   board, so nothing can diverge. data-src-cat rebinds --note to the source
-   hue. ACTIVE reminder notes surface; completing one or clearing its clock
-   unsurfaces it. */
+/* --- 6.5 Surfaced reminder cards (B109) ---
+   An active reminder on another board renders an echo on today's To-Do; its record
+   never leaves its board. data-src-cat rebinds --note to the source hue. */
 
 export const surfacedMap = new Map();      // note.id -> { boardId, note }
 let surfacedToken = 0;                     // stale-async guard across re-renders
@@ -269,8 +227,7 @@ function clearSurfaced() {
 
 function makeSurfacedEl(note, srcBoard) {
   const node = document.createElement('div');
-  // Inert to tap/drag/edit (interactions.js finds no record here); long-press
-  // or right-click reaches its two menu acts.
+  // Inert to tap/drag/edit; long-press or right-click reaches its menu.
   node.className = 'note on-light surfaced reminder';
   node.dataset.id = note.id;
   node.dataset.srcBoard = srcBoard.id;
@@ -280,9 +237,7 @@ function makeSurfacedEl(note, srcBoard) {
   placeNote(node, note);
 
   makeBody(node, 'note', note.text, false);
-  /* The echo's one-tab row: the clock's recognizer route writes the SOURCE
-     record (toggleSurfacedReminder). An active reminder always reads
-     "Remove reminder". */
+  /* Echo row: the clock writes the SOURCE record. */
   const bar = document.createElement('div');
   bar.className = 'note-toolbar';
   bar.setAttribute('role', 'toolbar');
@@ -317,8 +272,7 @@ function hydrateSurfaced() {
   });
 }
 
-/* A surfaced echo's SOURCE record, read fresh from the store (the echo holds
-   no state, B109): the board record and its note. Null when either is gone. */
+/* Source record of an echo, read fresh; null when gone. */
 async function surfacedRecord(id) {
   const surf = surfacedMap.get(id);
   if (!surf) return null;
@@ -327,9 +281,7 @@ async function surfacedRecord(id) {
   return note ? { rec, note } : null;
 }
 
-/* The surfaced card's two menu acts (B109) write the SOURCE record, then
-   re-render today's board to recompute the surfacing. Completing clears
-   carriedOn as setNoteState does (B108). */
+/* Echo menu acts write the SOURCE record and re-render today's board. */
 export async function completeSurfaced(id) {
   const src = await surfacedRecord(id);
   if (!src || src.note.state === 'complete') return;
@@ -347,11 +299,7 @@ async function toggleSurfacedReminder(id) {
   renderBoard();
 }
 
-/* The note's action toolbar (B84, UIUX §4.5 / UIUX §14): flat tabs on the
-   note's bottom edge, Delete last in --danger. A CHILD of the note, so it
-   scales with it. Drawn always, shown on select/focus (CSS), routed through
-   the recognizer, not native clicks (B84). Each GLYPH SVG is aria-hidden with
-   the label on the button (UIUX §13.3). */
+/* Note action toolbar (B84, UIUX §4.5/§14): bottom-edge flat tabs, Delete last; a note child, so it scales; routed through the recognizer (B84). */
 function makeNoteToolbar(note) {
   const bar = document.createElement('div');
   bar.className = 'note-toolbar';
@@ -376,9 +324,7 @@ function makeNoteToolbar(note) {
   return bar;
 }
 
-/* Complete flips its mark and label with the note's state; Highlight flips
-   only its label (its look is CSS off .note.highlight; never colour alone,
-   UIUX §1). */
+/* Complete flips mark and label; Highlight flips only its label. */
 export function updateNoteToolbar(node, note) {
   const comp = node.querySelector('.note-tb-complete');
   if (comp) {
@@ -396,10 +342,7 @@ function seatMaxY(node, note) {
   return Math.max(0, LOGICAL_H - need);
 }
 
-/* The row hangs below the note's bottom edge, centred (B120). It is a note
-   child, so its logical height scales with effScale; if it would pass the
-   sheet, the note is raised so the flush-below seat fits. Returns true when
-   raised so callers can batch their save. */
+/* The row hangs below the note, centred (B120); raise the note so its seat fits. Returns true when raised. */
 export function reflectToolbarSeat(node, note, save = true) {
   const maxY = seatMaxY(node, note);
   if (renderY(note) > maxY) {
@@ -411,10 +354,7 @@ export function reflectToolbarSeat(node, note, save = true) {
   return false;
 }
 
-/* A group drop seats every member's row (B139) by lifting the whole group by
-   the largest overhang, so the members' arrangement holds; a member the lift
-   would carry past the sheet top parks at 0 instead (B41's accepted edge
-   compression). Members are { node, note }; the caller saves. */
+/* A group drop lifts the whole group by the largest overhang (B139); members park at 0 at the sheet top (B41). */
 export function seatGroup(members) {
   let lift = 0;
   for (const { node, note } of members) lift = Math.max(lift, renderY(note) - seatMaxY(node, note));
@@ -446,10 +386,7 @@ export function seatAllNotes() {
   if (raised) saveNow();              // one save for the whole pass
 }
 
-/* The note's optional Title (B120): a tab peeking from BEHIND the card's
-   top-left corner, a child of the note. z-index 0 sits above the hit collar
-   but under .note-text (z-index 1), which covers the tab's tucked feet. Shared
-   by the render path and the menu's edit path (created empty for typing). */
+/* Optional note Title (B120): a tab behind the card's top-left corner; shared by render and the menu's edit path. */
 export function ensureNoteTitleEl(node) {
   let tab = node.querySelector('.note-title');
   if (tab) return tab;
@@ -468,19 +405,14 @@ function renderNoteTitle(node, note) {
   ensureNoteTitleEl(node).textContent = t;
 }
 
-/* The ids one note act runs on: the whole desktop multi-selection when this
-   note is its PRIMARY, else this note alone (mobile has no selection). Shared
-   by Copy and the toolbar so "which notes" cannot diverge. */
+/* Ids one note act runs on: the desktop multi-selection when this note is its primary, else this note alone. */
 function actionNoteIds(id) {
   const inMulti = selected && selected.kind === 'note' &&
                   multiSel.size > 1 && multiSel.has(id);
   return inMulti ? selectedNoteIds() : [id];
 }
 
-/* Copy one note's text, or the whole desktop selection's, primary first, one
-   \n between (B114). note.text is live off every keystroke, so Copy needs no
-   blur and leaves the note engaged. The caller supplies the commit
-   (buildMenu's commitAction drop-guard). */
+/* Copy the note's text, or the desktop selection's, primary first (B114); note.text is live, so no blur. */
 export function copyNoteTexts(anchorId) {
   const ids = actionNoteIds(anchorId);
   copyText(ids.map(id => {
@@ -489,9 +421,7 @@ export function copyNoteTexts(anchorId) {
   }).join('\n'));
 }
 
-/* One toolbar action (tap via handleTap, or keyboard), committed on release
-   through the B81 drop-guard. Acts on the whole multi-selection when this note
-   is its desktop primary, else on this note alone. */
+/* One toolbar action, committed on release (B81). */
 export function runNoteToolbarAction(btn) {
   const noteNode = btn.closest('.note');
   if (!noteNode) return;
@@ -540,17 +470,11 @@ export function applyCompleteA11y(node, complete) {
   }
 }
 
-/* --- 6.6 Note links (B91) ------------------------------------------------
-   A relationship the user ASSERTS between two notes (PRD §1: asserted, not
-   inferred), stored per board as unordered {id,a,b} pairs and drawn as a 1px
-   --frame SVG line between the notes' centres, BELOW them (pointer-events:none
-   so it never intercepts a tap). Link menu item → tap the next note connects;
-   tapping a linked note unlinks (toggle). Deleting a note removes its links;
-   note-undo restores them (deleteNotes). */
+/* --- 6.6 Note links (B91) ---
+   User-asserted links between notes, stored per board as {id,a,b} pairs and drawn
+   as a 1px --frame SVG line below the notes (pointer-events:none). */
 
-// The armed source note's id, or null: a single-id transient mode (the mobile
-// `engaged` idiom, B90), cleared on resolve, cancel, drag, Escape, selection
-// change or board swap (clearSelection).
+// The armed source note's id (cleared on resolve, cancel, drag, Escape, selection change or board swap).
 export let linkSource = null;
 
 // B21 read-default for legacy boards.
@@ -558,10 +482,7 @@ export const boardLinks = () => (state.current && state.current.links) || [];
 const findLink = (a, b) =>
   boardLinks().find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a));
 
-/* Create the link, or remove it if already linked (B91). A committing
-   consequence: the caller wraps it in commitAction so a double-tap can't
-   double-fire. Either direction offers a 5s Undo (UIUX §9), whose closures read
-   current.links as deleteNotes reads current.notes. */
+/* Create the link, or remove it if linked (B91); the caller wraps in commitAction. Either direction offers Undo (UIUX §9). */
 export function toggleLink(a, b) {
   if (!state.current || a === b) return;
   if (!state.current.links) state.current.links = [];
@@ -578,8 +499,7 @@ export function toggleLink(a, b) {
   }
 }
 
-// Drop links touching `ids`; returns them for a caller's Undo (UIUX §9). Shared
-// by the pre-act blur's discarded note and a batch delete.
+// Drop links touching ids; returns them for Undo (UIUX §9).
 export function removeLinksFor(ids) {
   if (!state.current || !state.current.links || !state.current.links.length) return [];
   const removed = state.current.links.filter(l => ids.has(l.a) || ids.has(l.b));
@@ -587,8 +507,7 @@ export function removeLinksFor(ids) {
   return removed;
 }
 
-// Drop links whose endpoints are gone (a swept husk, B31/B8); returns whether
-// anything changed so sanitizeBoard's caller re-saves.
+// Drop links whose endpoints are gone (B31/B8); returns whether anything changed.
 function pruneLinks(board) {
   if (!board.links || !board.links.length) return false;
   const ids = new Set(board.notes.map(n => n.id));
@@ -597,8 +516,7 @@ function pruneLinks(board) {
   return board.links.length !== before;
 }
 
-/* Arming is navigation: it commits nothing a stray tap could duplicate (B81),
-   so it runs raw. A persistent hint states the act; clearLink retracts it. */
+/* Arming is navigation (B81), so it runs raw. */
 export function beginLink(id) {
   linkSource = id;
   showNotice(state.isDesktop ? COPY.linkHintClick : COPY.linkHintTap, 'link');
@@ -609,10 +527,7 @@ export function clearLink() {
   if (el.toast.dataset.mode === 'link') hideToast();
 }
 
-/* The link layer: one <svg> in board space, sibling of the notes, so it rides
-   #board's translate+scale. pointer-events:none (CSS): hit-testing is
-   target.closest()-based, so a hittable line would steal note taps. z-index:1
-   is below the z:2 notes and, appended after the furniture, above it (B91). */
+/* Link layer: one svg in board space riding #board's scale; pointer-events:none so it never steals note taps; z-index 1 sits below notes (B91). */
 const SVGNS = 'http://www.w3.org/2000/svg';
 let linkLayer = null;
 const linkLineEls = new Map();       // link.id -> <line>
@@ -657,14 +572,7 @@ export function updateLinks() {
   }
 }
 
-/* Region init: boot() calls registerRender(); no load-time work.
-
-   Keyboard operability (UIUX §12 / UIUX §4.5): the recognizer captures the
-   pointer path (setPointerCapture retargets native clicks), so Enter/Space on a
-   focused tab is the one activation it never sees. stopPropagation keeps it off
-   the desktop note grammar, else Enter on a selected note's tab would ALSO edit
-   the note. The tabs are the keyboard route to Complete/Highlight (B84); Copy
-   rides the menu's focusable items (B114). */
+/* Region init, called from boot(). Enter/Space on a focused tab is the one activation the recognizer never sees; stopPropagation keeps it off the desktop note grammar. */
 export function registerRender() {
   el.board.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;

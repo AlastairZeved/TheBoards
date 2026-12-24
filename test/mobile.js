@@ -3,10 +3,7 @@ const fs = require('fs');
 // Point at a specific Chromium with CHROMIUM_PATH; otherwise Playwright's own.
 
 
-// B108's morning landing owns boot: every load lands on today's linked board.
-// reopen() puts the board under test back on the sheet after a reload — by id
-// (a board that was already open) or by title (a seeded fixture, which boot's
-// old most-recent rule used to open on its own).
+// reopen() puts the board under test back on the sheet after a reload (by id or title).
 async function reopen(page, idOrTitle) {
   await page.reload();
   await page.waitForTimeout(600);
@@ -19,23 +16,12 @@ async function reopen(page, idOrTitle) {
 }
 
 
-// A real touch tap through CDP Input domain (Playwright's touchscreen.tap issues
-// touch events that the browser translates to pointer events).
-// Press and drag, stopping WITH THE FINGER STILL DOWN so the caller can assert
-// mid-drag state (the landing frame, the ghost). Returns the live CDP session:
-// the caller sends touchEnd and detaches. Stepped so the move crosses
-// MOVE_THRESHOLD, and quick enough to stay inside LONGPRESS_MS.
+// Real CDP touch helpers: tap, and press-and-drag stopping with the finger down so mid-drag state can be asserted.
 const noteCount = page => page.evaluate(() => document.querySelectorAll('.note').length);
 const activeIsNoteText = page => page.evaluate(() =>
   !!document.activeElement && document.activeElement.classList.contains('note-text'));
 
-// Issue #281: count EFFECTIVE LAYOUT APPLICATIONS. Every application ends in
-// #board.style.setProperty('--logical-w'), so the write itself is the counter —
-// a MutationObserver cannot serve here: three applications inside one rendering
-// update collapse into a single attribute record, which is exactly how the
-// stale-tier frame still went unseen. Each record carries the tier the pass had
-// when it wrote, so a frame computed against the room the user just left is
-// visible as `wide: false` on a 846px-wide write.
+// Issue #281: count effective layout applications by wrapping #board.style.setProperty('--logical-w'); each record carries the tier.
 const countPasses = page => page.evaluate(() => {
   const board = document.querySelector('#board');
   window.__passes = [];
@@ -52,11 +38,7 @@ const passes = page => page.evaluate(() => window.__passes.slice());
 const logicalW = page => page.evaluate(() =>
   getComputedStyle(document.querySelector('#board')).getPropertyValue('--logical-w').trim());
 
-// Since issue #112 / B74 the mobile All-Boards menu is the Parking Lot turned
-// into a 2x2 category grid (the picker), and each category's boards live on
-// their own drilled screen (#list-view). openCat opens a category's screen the
-// way a tap through the picker would — goToList raises the picker, drillCat
-// pushes the category. The two-level history means the board is two pops away.
+// Mobile All-Boards is a 2x2 category picker (B74) with per-category drilled screens (#list-view); openCat opens a category the way a tap would.
 async function openCat(page, cat) {
   await page.evaluate((c) => { if (!listOpen) goToList(); drillCat(c); }, cat);
   await page.waitForTimeout(300);
@@ -208,14 +190,7 @@ run(async () => {
     ok('--logical-h unchanged while editing', before === during, before + ' -> ' + during);
     ok('note still present', (await noteCount(page)) === 1);
     ok('editor still focused (no flap)', await activeIsNoteText(page));
-    // blur with the room STILL shrunken (B152, issue #360): this is the exact
-    // state the audit found landing a keyboard-shrunken frame on Gecko/WebKit,
-    // where the layout viewport itself shrinks. The pre-B152 pin asserted the
-    // frame applies on blur; B152 rewrites that pin deliberately — the edit
-    // commits, the frame HOLDS, and it lands when the room is restored. The
-    // landing is asserted by APPLICATION COUNT, not by a --logical-h change:
-    // the restored 846px room computes the same logical height the held frame
-    // was showing (846px -> 846px), so the write itself is the only witness.
+    // B152 (#360): blur with the room still shrunken holds the frame; it lands when the room is restored, asserted by application count.
     await page.evaluate(() => document.activeElement.blur());
     await page.waitForTimeout(200);
     const heldAfter = await page.evaluate(() => ({
@@ -250,9 +225,7 @@ run(async () => {
       const r = document.querySelector('.note').getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     });
-    // On mobile the FIRST tap SELECTS a note — it reveals the toolbar with no
-    // keyboard and no edit (B90). (A long-press now arms the note's Copy · Link
-    // menu, B91/B114 — covered in [24]; here a short tap engages the note.)
+    // First tap on mobile selects a note (toolbar, no keyboard, no edit, B90).
     await tap(page, box.x, box.y);
     await page.waitForTimeout(200);
     // The engaged note shows its toolbar via the .engaged class, not by editing.
@@ -282,11 +255,7 @@ run(async () => {
     ok('Delete is last and distinct — the --danger fill, not the frame fill',
        tb.lastIsDelete && tb.deleteBg !== tb.completeBg,
        JSON.stringify({ last: tb.lastIsDelete, del: tb.deleteBg, comp: tb.completeBg }));
-    // Identity fill (B85): Highlight is a fixed amber — it does not rotate with
-    // the board type the way Complete's --frame does. (Copy's fixed blue retired
-    // with its tab — B114.)
-    // B127 moved the fixed identity fill to its own token: --tab-highlight,
-    // the amber family at the shared note rung 0.5962 (was #F2D64B, B85).
+    // Highlight's identity fill is fixed amber (B85; --tab-highlight per B127).
     ok('Highlight wears the fixed --tab-highlight fill (B85/B127)', tb.highlightBg === 'rgb(231, 202, 66)', tb.highlightBg);
     const rot = await page.evaluate(() => {
       const board = document.getElementById('board');
@@ -315,9 +284,7 @@ run(async () => {
        (await page.evaluate(() => document.querySelector('.note-text').textContent)) === 'real note!',
        await page.evaluate(() => document.querySelector('.note-text').textContent));
 
-    // A whitespace-only note shows its row (it is :not(:empty)); Completing it
-    // must not crash — the pre-act blur discards the blank note (B8) and the
-    // guarded action no-ops on the vanished record (B84).
+    // A whitespace-only note shows its row; completing it no-ops after the pre-act blur discards it (B8, B84).
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await page.waitForTimeout(150);
     await tap(page, 300, 620);                            // a second note on clear canvas
@@ -414,21 +381,12 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 9c. Headers no longer chase a grown title (B38, issue #51) ----------
-  // The card is sized for two lines, and a phone card is ~145 units wide, so a
-  // real title regularly takes three — "LinkedIn Learnings To Do" does, which
-  // is the board in issue #49. B37 had the labels follow the card down so
-  // "Requirements" (width: max-content, spilling inward by design since B35)
-  // would not run under the card's frame — but that meant the band read
-  // content → rule → header, which is both of #51's complaints. B38 pins the
-  // labels under the rule instead, so a grown title must leave them exactly
-  // where they were.
+  // ---- 9c. Headers no longer chase a grown title (B38, issue #51) ---
+  // Labels sit under the rule; growing the title grows the card, never the headers.
   console.log('\n[9c] A three-line title grows the card, not the headers');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
-    // B108 lands boot on today's linked board; that board's title is the pinned
-    // species and takes no editor (B133, issue #273) — this growth law is a
-    // plain-board contract, so swap to one first (section 9's precedent).
+    // B108 lands boot on today's linked board; swap to a plain board first (B133).
     await page.evaluate(async () => {
       const b = (await idbGetAll()).find(r => r.title !== undefined && !r.cal);
       if (b && b.id !== state.current.id) swapBoard(b.id);
@@ -456,9 +414,7 @@ run(async () => {
                compLabel: q('#zone-components .band-label'),
                reqLabel: q('#zone-requirements .band-label') };
     });
-    // The card's floor is rule-y + 22 = 83 on a blank band (B76), so a short
-    // title no longer exercises growth; the law under test is B38's, unchanged
-    // — a grown title grows the card, never the headers.
+    // A short title no longer exercises growth; the law under test is B38's.
     ok('the title grew the card past its minimum', g.card.height > g.rule.top + 22 + 1,
       JSON.stringify([g.card.height, g.rule.top]));
     ok('the headers hang on the rule, not chasing the grown card (B76)',
@@ -468,9 +424,7 @@ run(async () => {
     ok('the headers still clear the compartment horizontally',
       g.compLabel.right <= g.card.left + 0.5 && g.reqLabel.left >= g.card.right - 0.5,
       JSON.stringify([g.compLabel.right, g.card.left, g.card.right, g.reqLabel.left]));
-    // The grown card must not eat the board it sits on. The labels no longer
-    // trail the lowest furniture (B38), so the floor is measured off the card
-    // and the side anchors — whichever reaches further down.
+    // The grown card must not eat the board: floor measured off the card and side anchors.
     const free = (g.lot.top - Math.max(g.card.bottom, g.anchorBottom)) / g.sheetH;
     ok('free canvas is still >=64% of the sheet', free >= 0.64, (free * 100).toFixed(1) + '%');
     ok('no page errors', errors.length === 0, errors.join(' | '));
@@ -481,10 +435,7 @@ run(async () => {
   console.log('\n[10] Sustained capture (10 notes, mixed hold times)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
-    // Rows 120 apart so no tap lands on the ~42px note above it (at 1:1 a note
-    // is its real size, not 43% of it), clear of the top furniture and of the
-    // lot band (y 708-830, B37). The top band ends at the anchors' y=126 (B38),
-    // so every row here is on bare canvas.
+    // Rows 120 apart so taps land on bare canvas, clear of furniture and the lot band.
     const pts = [[80,180],[300,180],[80,300],[300,300],[80,420],[300,420],[80,540],[300,540],[190,360],[190,480]];
     for (let i = 0; i < pts.length; i++) {
       await tap(page, pts[i][0], pts[i][1], i % 3 === 0 ? 600 : 40);   // some are long-presses
@@ -537,9 +488,7 @@ run(async () => {
     ok('three-across header preserved',
       geo.comp.right <= geo.title.left && geo.title.right <= geo.req.left,
       JSON.stringify([geo.comp.right, geo.title.left, geo.title.right, geo.req.left]));
-    // B47 reads the band content → rule; B76 hangs the header just BELOW the
-    // rule as a tab in the rule's own ink (--frame) — its top edge lands on the
-    // rule and the tab hangs down, at 13px/600 (B54).
+    // B47: band content → rule; B76: header hangs below the rule as a tab.
     const labels = await page.evaluate(() => {
       const sheet = document.querySelector('#board').getBoundingClientRect();
       const card = document.querySelector('#anchor-title').getBoundingClientRect();
@@ -573,9 +522,7 @@ run(async () => {
     ok('band labels stay inside the gutters',
       labels.every(l => l.left >= l.gutL - 0.5 && l.right <= l.gutR + 0.5),
       JSON.stringify(labels.map(l => [l.text, l.left, l.right, l.gutL, l.gutR])));
-    // B38 / issue #52: the band is drawn furniture. The compartment is framed
-    // on three sides on a blank board — the sheet's own top edge is its
-    // fourth — and it overhangs the rule so it occludes it.
+    // B38: the card is framed on three sides and overhangs the rule.
     ok('title card is framed on three sides when empty',
       geo.titleBorderTop === '0px' && geo.titleBorderLeft === '2px',
       JSON.stringify([geo.titleBorderTop, geo.titleBorderLeft]));
@@ -602,9 +549,7 @@ run(async () => {
     ok('the compartment bottom is at rule + 22 (B47)',
       Math.abs(geo.title.bottom - (geo.rule.top + 22)) < 1,
       JSON.stringify([geo.title.bottom, geo.rule.top]));
-    // The headline number, and the thing issue #49 was actually about. Between
-    // the band furniture and the lot — the lower of the compartment and the
-    // side anchors, since B38 no longer trails the labels below both.
+    // The board space between furniture and lot — the lower of card and side anchors.
     {
       const free = (geo.lot.top - Math.max(geo.title.bottom, geo.anchorBottom)) / 846;
       ok('free canvas is >=68% of the sheet', free >= 0.68, (free * 100).toFixed(1) + '%');
@@ -628,17 +573,10 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 11b. The short-window case (B36, retuned by B37) ---------------------
-  // The regression this exists for: on a short, wide window the furniture ate
-  // the board. B36 made the band a fraction of --logical-h, which fixed the
-  // short *window* and broke the tall *phone* (issue #49) — 0.2 of 737 is a
-  // 147px rule. B37 makes it fixed units instead, so the floors here go up and
-  // the rule must land at the same 48 at every sheet height.
+  // ---- 11b. The short-window case (B36, retuned by B37) ---
+  // B37 makes the band fixed units; the rule must land at 48 at every sheet height.
   console.log('\n[11b] Free canvas survives a short sheet (B37)');
-  // B103: 744+ is the tablet arrangement now, so this mobile-sheet scenario
-  // moved below the floor — short, WIDE-BUT-NARROW windows that remain
-  // mobile-arranged (720 and 600 wide). The law under test is unchanged:
-  // on the mobile sheet the band rule sits at 61 at every sheet height.
+  // B103: 744+ is tablet; these narrow-but-wide windows stay mobile and the band rule sits at 61.
   {
     for (const [w, h, floor] of [[720, 540, 0.60], [600, 450, 0.50]]) {
       const { ctx, page, errors } = await newMobilePage(browser, { width: w, height: h });
@@ -670,17 +608,8 @@ run(async () => {
     }
   }
 
-  // ---- 11b2. The tablet tier (B96; shape gate retuned by B101, issue #164) --
-  // The unfolded Z Fold 7 (coarse pointer) takes the wide
-  // ARRANGEMENT — rail + calendar panel — under the touch GRAMMAR. Width
-  // alone must not flip the grammar (B19's capability law stands): the
-  // session is NOT desktop here, and the rail renders scaled, not at 1:1.
-  // B101: the tier is caught by the FOLDABLE SHAPE gate (tall + wide +
-  // square-ish), because the device's real viewport sits below B96's 984
-  // width at common zoom levels — 904x846 and 1092x1030 are the same device
-  // at two zoom levels, and both must be tablet. The boundary assert (983
-  // mobile / 984 tablet) pins B96's width leg; [11b3] pins the shape gate's
-  // edges.
+  // ---- 11b2. The tablet tier (B96; shape gate retuned by B101, issue #164) ---
+  // The unfolded Fold takes the tablet arrangement under touch grammar; 904×846 and 1092×1030 are both tablet; 983/984 pins the width leg.
   console.log('\n[11b2] Tablet tier: wide arrangement, touch grammar (B96)');
   {
     const { ctx, page, errors } = await newMobilePage(browser, { width: 984, height: 1450 });
@@ -726,11 +655,7 @@ run(async () => {
     }));
     ok('Back collapses to the standing rail, squeeze lifted (B99)',
       back.railOpen && back.w === 40 && !back.squeeze, JSON.stringify(back));
-    // B101 (issue #164): the shape gate catches the unfolded Fold at its real
-    // zoom levels. 904x846 is the device at display zoom −2 (the owner's
-    // screenshots' CSS size); 1092x1030 at default. Both must be tablet, and
-    // the 904 session must render the FULL tablet path: rail, both retired
-    // tabs (B119), the standing calendar rail.
+    // B101: 904×846 and 1092×1030 are both tablet; the 904 session renders the full tablet path.
     for (const [w, h] of [[904, 846], [1092, 1030]]) {
       const fold = await newMobilePage(browser, { width: w, height: h });
       const fg = await fold.page.evaluate(() => ({
@@ -759,12 +684,8 @@ run(async () => {
       await fold.ctx.close();
     }
 
-  // ---- 11b3. The orientation-blind width floor (B103, issue #164) -----------
-  // B103: tablet mode is ONE width floor — 744 CSS px (iPad mini portrait) —
-  // with no orientation or aspect term. Unfolded foldables in EITHER
-  // orientation, every iPad and Android tablet in portrait AND landscape,
-  // and (superseding B96) the cover screen in landscape all take the tablet
-  // arrangement; phones and cover-portrait (366–480) cannot cross 744.
+  // ---- 11b3. The orientation-blind width floor (B103, issue #164) ---
+  // Tablet mode is one width floor (744 CSS px), orientation-blind.
   console.log('\n[11b3] The orientation-blind floor: width 744+, any orientation (B103)');
   {
     const CASES = [
@@ -797,12 +718,8 @@ run(async () => {
     ok('no page errors', errors.length === 0, errors.join(' | '));
   }
 
-  // ---- 11b4. The picker has no door on tablet (B119, issue #212) -----------
-  // Same 984x1450 session's next leg (the ctx is open until here): B119
-  // (issue #212) retires the All tab on tablet and guards the calendar
-  // panel's #cal-boards on wide — the picker has no door on tablet; the left
-  // rail is the one All-Boards surface (B96/B118). The drill and back stack
-  // the old B100 leg exercised live on mobile only ([19]).
+  // ---- 11b4. The picker has no door on tablet (B119, issue #212) ---
+  // B119 retires the All tab on tablet; the left rail is the one All-Boards surface.
   console.log('\n[11b4] The picker has no door on tablet (B119)');
   {
     const doorTab = await page.evaluate(() =>
@@ -821,14 +738,8 @@ run(async () => {
     await ctx.close();
   }
   }
-  // ---- 11c. EXPORT_GEO still draws what the board draws (B47/B54) -----------
-  // The exporter cannot read computed CSS, so it restates the band a second
-  // time and the two can drift. Since B47 the band is content-derived on both
-  // sides from ONE formula — bandTop + max(2, lines) x headLH + bandGap (B76
-  // dropped B54's labelLH + bandClear label term, the label now hanging below
-  // the rule) — so the tripwire recomputes the formula from EXPORT_GEO's own
-  // terms and requires the rendered blank board (both zones at the two-line
-  // floor) to land on the same pixel.
+  // ---- 11c. EXPORT_GEO still draws what the board draws (B47/B54) ---
+  // The tripwire recomputes the band formula from EXPORT_GEO's terms and requires the blank board to land on the same pixel.
   console.log('\n[11c] EXPORT_GEO matches what the board draws');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -872,11 +783,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 11d. The cover screen keeps its three lot rows (B57) -----------------
-  // The ceiling re-derived under full bleed: B37's proportional bound with the
-  // 16px margin gone returns 821, so 384x846 draws a three-item lot at
-  // 34 + 3 x 44 = 166, to the sheet's bottom edge — exactly as proof sheets 7
-  // and 9 render it. The short-window cases stay two rows ([11b]).
+  // ---- 11d. The cover screen keeps its three lot rows (B57) ---
+  // 384×846 draws a three-item lot at 34 + 3×44 = 166; short windows stay two rows.
   console.log('\n[11d] Three lot items draw three rows on the cover screen (B57)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -908,12 +816,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 11e. The lot grows to its MEASURED content, unclipped (issue #106, B73)
-  // The old height was item COUNT x 44, so a row that wrapped to several lines
-  // was allotted 44 and #lot-items clipped the rest. lotH() now sums the rows'
-  // rendered heights from the two-row floor, so a wrapping item grows the lot
-  // upward and is drawn whole — a CEILING of half the sheet still holds a
-  // runaway lot off the canvas.
+  // ---- 11e. The lot grows to its MEASURED content, unclipped (issue #106, B73) ---
+  // lotH() sums rendered row heights from the two-row floor; half the sheet remains the ceiling.
   console.log('\n[11e] The lot grows with wrapped content and caps at half the sheet (B73)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -1006,11 +910,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 12b. note size is frame-relative too (issue #57, B40) ----------------
-  // renderX's law applied to visual scale: shrinking the sheet shrinks the
-  // note at the same ratio, so relative geometry survives the resize. Reading
-  // is not writing (B21): with no grab there is no rebase, and the stored
-  // scale stays exactly what the author set.
+  // ---- 12b. note size is frame-relative too (issue #57, B40) ---
+  // Shrinking the sheet shrinks the note by the same ratio; stored scale stays exact without a grab (B21).
   console.log('\n[12b] Note size scales with the sheet width (homothetic, B40)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -1042,13 +943,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 12c. fold/rotate is a similarity (issues #65/#75, B64) ---------------
-  // One uniform ratio k = min(LOGICAL_W/rw, LOGICAL_H/rh) maps x, y and size
-  // together, so an aspect change maps the arrangement as a figure instead of
-  // shearing it: pairwise angles hold, distances and sizes scale by the one k,
-  // min keeps every note on the page, and reading is not writing (B21) — the
-  // stored geometry never moves. Folding back is the inverse similarity, so
-  // the round trip is exact.
+  // ---- 12c. fold/rotate is a similarity (issues #65/#75, B64) ---
+  // One ratio k maps x, y and size together; stored geometry never moves.
   console.log('\n[12c] Fold/rotate is a similarity: shape held, size uniform, storage untouched, round trip exact (issues #65/#75, B64)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -1130,16 +1026,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 12d. ONE environment pass per flip, from ONE read (issue #281 items 3, 5) --
-  // The room changed size, the board is still the board. A flip is ONE layout
-  // application, computed from a tier and a viewport read in the SAME pass —
-  // never from the tier of the room the user just left, whatever order the
-  // engine fires window.resize, visualViewport.resize and the media-query
-  // change in. Measured before the consolidation: four applications on the
-  // unfold (two of them judging the NEW 846px viewport against the STALE mobile
-  // tier, writing the raw viewport width as the sheet), three on the fold back.
-  // Characterizes the law, so a regression here fails on the count and on the
-  // tier the first applied frame was computed from.
+  // ---- 12d. ONE environment pass per flip, from ONE read (issue #281 items 3, 5) ---
+  // A flip is one layout application from a tier and viewport read in the same pass; no stale-tier frame.
   console.log('\n[12d] One environment pass per flip, tier and viewport read together (issue #281)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -1170,10 +1058,7 @@ run(async () => {
     ok('a same-tier resize is one pass too, mobile frame', resize.length === 1 && resize[0].w === '384px',
       JSON.stringify(resize));
 
-    // Furniture as it ships today — scope item 4's parked law. The flip to wide
-    // re-enters through the COLLAPSED pane (B118) and keeps the calendar rail
-    // (B99); the frame the single pass wrote is the settled frame. This is the
-    // bite-tested baseline the owner's ruling will be measured against.
+    // Furniture as it ships: wide re-enters through the collapsed pane (B118) and keeps the calendar rail (B99).
     await flip(846, 904);
     const wide = await page.evaluate(() => ({
       collapsed: document.getElementById('pane').classList.contains('rail-open'),
@@ -1202,13 +1087,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 12e. a flip mid-edit holds the frame; the keyboard law still bites (issue #281) --
-  // The item-1 fold guard is the gatekeeper the single pass runs behind: a fold
-  // changes the width and is never a keyboard retraction, so the tier flips with
-  // the frame HELD (zero applications), and the held frame lands as ONE
-  // application on focusout. The keyboard's own two cases keep working, because
-  // the consolidation changed only which path applies the frame — not when an
-  // edit owns it: shrink holds (B28), grow-back-with-no-width-move blurs (B80).
+  // ---- 12e. a flip mid-edit holds the frame; the keyboard law still bites (issue #281) ---
+  // A fold holds the frame (zero applications) and lands one on focusout; shrink holds (B28), grow-back without width change blurs (B80).
   console.log('\n[12e] A flip mid-edit holds the frame and lands it once on blur; the keyboard cases are unchanged (issue #281)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -1247,9 +1127,7 @@ run(async () => {
     ok('the typed text survived the fold (no empty-frame discard)',
       landed.text === 'fold survive' && landed.rendered === 'fold survive', JSON.stringify(landed));
 
-    // Back to the cover screen, then the keyboard pair on the same sheet: the
-    // shrink holds the frame (B28), the grow-back with no width move is the
-    // keyboard leaving and puts the note away (B80).
+    // Back to the cover screen, then the keyboard pair: shrink holds, grow-back puts the note away (B28, B80).
     clearPasses(page);
     await page.setViewportSize({ width: 384, height: 846 });
     await page.waitForTimeout(400);
@@ -1274,19 +1152,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 12f. blur with the keyboard still up holds the frame on engines ----
-  // ---- without navigator.virtualKeyboard (issue #360, B152) -----------------
-  // Chromium's interactive-widget=resizes-visual keeps innerHeight full under
-  // the keyboard, so THIS browser cannot show the break: Gecko and WebKit
-  // shrink the layout viewport itself. The scenario simulates exactly that
-  // semantics — editStartH is forced to the pre-keyboard height (the focusin
-  // baseline B152 captures), the viewport is shrunk to the keyboard-up
-  // height (which this browser reflects in innerHeight, as Gecko does), and
-  // the editor is blurred with the keyboard still up. Pre-fix, focusout lands
-  // the held frame against the shrunken innerHeight — the keyboard-shrunken
-  // frame B64 exists to keep out of storage. Post-fix the frame stays
-  // deferred and the retraction resize lands it, through the environment
-  // pass, at the restored height.
+  // ---- 12f. blur with the keyboard still up holds the frame on engines without navigator.virtualKeyboard (issue #360, B152) ---
+  // Simulates Gecko/WebKit shrinking innerHeight: the frame stays deferred and lands on the retraction resize.
   console.log('\n[12f] Blur with the keyboard still up holds the frame where innerHeight shrinks (issue #360, B152)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -1346,12 +1213,7 @@ run(async () => {
     // pre-B108 boot opened — the day board owns boot's landing now (B108).
     await reopen(page, await page.evaluate(async () =>
       (await idbGetAll()).find(r => r.title !== undefined && !r.cal).id));
-    // B93 adopts the note at boot: it writes the position the legacy branch
-    // rendered — x on the width ratio (384/900), y through LEGACY_H
-    // (900·846/384 = 1982.8125) with the clamp — and stamps rw/rh, the same
-    // fold rebaseNote performs. Render-silent: 300·384/900 = 128 and
-    // 1500·846/1982.8125 = 640 are exactly where B32 drew it (P3 holds);
-    // the supersedence of B32's "stored y is never mutated" is the ruling.
+    // B93 adopts the legacy note at boot, stamping rw/rh; the stored position equals the legacy render.
     const top = await page.evaluate(() => {
       const n = document.querySelector('[data-id="legacy-1"]');
       return n ? n.getBoundingClientRect().top : null;
@@ -1452,11 +1314,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 16. long-press an anchor opens no menu (B92, issue #140) ------------
-  // The anchor menu (All boards · Export) is retired: both of its actions have
-  // lived on the board-action row since B83, and B92 removes the hidden route
-  // outright. A long press on an anchor is now a spent gesture — no menu, no
-  // fallback; the row above the lot is the only route.
+  // ---- 16. long-press an anchor opens no menu (B92, issue #140) ---
+  // The anchor menu is retired; the board-action row is the only route.
   console.log('\n[16] Long-press an anchor opens no menu (issue #140, B92)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -1585,11 +1444,7 @@ run(async () => {
   }
 
   // ---- 18. screen wrap ≡ export wrap, in authored units (issue #53, B39) ---
-  // One law, two resolutions: the screen caps at (LOGICAL_W − renderX)/eff,
-  // exportNoteBox at (EXPORT_W − exportX)/(scale·exportMult) — both reduce to
-  // (rw − x)/scale, so a cap-hitting note wraps at the same width on a phone
-  // sheet and on the 900 export frame. This is the cross-frame agreement B40
-  // left as "known, not fixed".
+  // Both reduce to (rw − x)/scale, so wraps agree across screen and export.
   console.log('\n[18] Screen and export share one wrap law (issue #53)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -1617,9 +1472,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 18b. the note's text is centred in its frame (issue #82, B62) ------
-  // One declaration covers both renders: the live editor IS .note-text
-  // (contenteditable on the node, no overlay), so editing and rest agree.
+  // ---- 18b. the note's text is centred in its frame (issue #82, B62) ---
+  // The live editor is .note-text, so editing and rest agree.
   console.log('\n[18b] Note text is centred, editing and at rest (issue #82)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -1637,19 +1491,12 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 19. the All-Boards picker + per-category drill (issue #112, B74) -----
-  // The list is no longer one screen of stacked sections. "All boards" raises a
-  // PICKER — on mobile, the Parking Lot turned into a 2x2 category grid — and
-  // each category's boards live on their own DRILLED screen. Drag-between-
-  // categories left the mobile list with the unified view; it lives on the
-  // desktop rail now (test/desktop.js [D16]). Everything here still rides genuine
-  // touch events, never synthesized clicks (B27b).
+  // ---- 19. the All-Boards picker + per-category drill (issue #112, B74) ---
+  // "All boards" raises a 2x2 category picker; each category has its own drilled screen. Drag-between-categories lives on the desktop rail (test/desktop.js [D16]).
   console.log('\n[19] The All-Boards picker and per-category drill (issue #112, B74)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
-    // Two genuine pre-#58 legacy records — no `category` at all. B67 seeds
-    // newBoardRecord() 'todo', so these are stripped: this is about what a record
-    // that NEVER had a category reads as, the half of B21's idiom B67 left alone.
+    // Two pre-#58 legacy records with no category: what a record that never had one reads as (B21, B67).
     await page.evaluate(async () => {
       const mk = async (title, ageMs) => {
         const r = newBoardRecord();
@@ -1694,10 +1541,7 @@ run(async () => {
        JSON.stringify(pick.labels));
     ok('the tiles clear the 44px touch floor (UIUX §6)', pick.floor >= 44, String(pick.floor));
 
-    // The grid lives in #lot INSIDE #board, so a tile with no rung of its own
-    // inherits the surrounding board's --frame. Force a Learning scope on the
-    // board and the To-Do tile must still resolve to its own blue, not the
-    // Learning rose (B77) — the bug this guards was pink/violet To-Do tiles.
+    // The grid lives in #lot inside #board: a To-Do tile must resolve its own blue even inside a Learning board (B77).
     const leak = await page.evaluate(() => {
       const board = document.getElementById('board');
       const prev = board.dataset.cat;
@@ -1712,9 +1556,7 @@ run(async () => {
     });
     ok('the To-Do tile keeps its own blue rung under a Learning board scope (B77)',
        leak.todoFrame === '#698ebf' && leak.boardFrame === '#b57a9b', JSON.stringify(leak));
-    // The tile's water ground is re-asserted per family too (B89), so a To-Do tile
-    // shows To-Do water, not the surrounding Learning board's — the same leak, closed
-    // for the new gradient ground of issue #135.
+    // The tile's water ground is re-asserted per family too (B89).
     ok('the To-Do tile keeps its own water ground under a Learning board scope (B89)',
        leak.todoWater === '#34697f', JSON.stringify(leak));
 
@@ -1768,9 +1610,7 @@ run(async () => {
   {
     const { ctx, page, errors } = await newMobilePage(browser);
     await page.evaluate(async () => {
-      // A drilled category takes the WHOLE screen (issue #112 / B74), so its
-      // per-page budget is several times the old stacked-section budget — seed
-      // well past it to force the 3+ pages the pager assertions below need.
+      // A drilled category takes the whole screen, so seed well past its budget to force 3+ pages.
       for (let i = 0; i < 100; i++) {
         const r = newBoardRecord();
         r.title = 'Seed ' + i;
@@ -1910,11 +1750,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 20. per-category creation on the drilled screen (issue #88 / #112) --
-  // Each category's own screen carries its New board control on the head row,
-  // the pager below the cards, centred; the global buttons are gone. Creating
-  // rides genuine touch events (B27b). Since issue #112 the control is measured
-  // on the drilled screen, one category at a time, not on a stacked list.
+  // ---- 20. per-category creation on the drilled screen (issue #88 / #112) ---
+  // Each category's screen carries its own New board control on the head row; the pager sits below.
   console.log('\n[20] Per-category New board on the drilled screen: head row, pager, create-in-category');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -2072,9 +1909,7 @@ run(async () => {
        geo.collarBottom === '0px' && parseFloat(geo.collarTop) <= 0,
        JSON.stringify([geo.collarTop, geo.collarBottom]));
 
-    // Press the collar — above the tab, over bare canvas — so the passthrough,
-    // not the painted box, is what is under test: it must fire the tab, not drop
-    // a note (the reading B65's collar had, mirrored).
+    // Press the collar above the tab, over bare canvas: the passthrough must fire the tab, not drop a note.
     const before = await noteCount(page);
     await tap(page, geo.boards.x, geo.boards.top - geo.hit * geo.rs);
     await page.waitForTimeout(200);
@@ -2100,10 +1935,7 @@ run(async () => {
          !lotMenuOpen && !listOpen &&
          /^All$/.test(document.querySelector('#action-boards .label').textContent)));
 
-    // history.go is async and not idempotent, so a re-entrant returnToBoard (a
-    // fast double-tap of "This board", where the tab is not blurred on mobile)
-    // would double-pop past the board and out of the app. The popping guard
-    // drops the second call before the first pop's popstate lands (B83).
+    // history.go is async and not idempotent: the popping guard drops a re-entrant returnToBoard (B83).
     await page.evaluate(() => goToList());
     await page.waitForTimeout(200);
     const pops = await page.evaluate(() => {
@@ -2154,11 +1986,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 22. the drilled category's budget is measured, never a constant -----
-  // A category on its own screen (issue #112 / B74) takes the whole surface —
-  // catPageCap is told one section is drawn — so B42's "measured, never a
-  // constant" law and B70's two-column row still hold, now per drill. An empty
-  // category's drill keeps its head and its New board control, and never scrolls.
+  // ---- 22. the drilled category's budget is measured, never a constant ---
+  // catPageCap told one section is drawn; B42's measured law and B70's two-column row hold per drill; an empty drill never scrolls.
   console.log('\n[22] The drilled category takes the whole screen; its budget is measured (B42/B70/B74)');
   {
     // -- a full category: two columns, a measured page, honest pager, no scroll
@@ -2282,11 +2111,8 @@ run(async () => {
     }
   }
 
-  // ---- 23. dismissing the keyboard puts the note away (issue #119, B80) -----
-  // The keyboard-proxy of test [7], carried one step further: shrink is the
-  // keyboard coming up (the sheet holds still, B28, focus kept); the grow BACK
-  // is it going down while the note still holds focus, and the note must
-  // deselect then — not sit half-live waiting for a throwaway tap.
+  // ---- 23. dismissing the keyboard puts the note away (issue #119, B80) ---
+  // Grow back while the note still holds focus is the keyboard leaving: the note must deselect.
   console.log('\n[23] Dismissing the mobile keyboard deselects the active note');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -2313,17 +2139,12 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 24. Note linking (issue #142, B91) ----------------------------------
-  // Long-press a note → its Copy · Link menu (B114) → tap Link → tap another
-  // note draws a
-  // --frame line between their centres, below the notes and click-through;
-  // re-linking the pair removes it; a stray tap cancels; deleting a note prunes.
+  // ---- 24. Note linking (issue #142, B91) ---
+  // Long-press → Link → tap another note draws the line; re-linking removes it; a stray tap cancels; deleting prunes.
   console.log('\n[24] Note linking: long-press → Link → tap target (issue #142, B91)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
-    // B108 lands boot on today's linked board; the Link-only menu grammar
-    // (B91) is a plain-board contract — manual adds on a linked board carry
-    // the two re-homing options (B108). Run on a plain board.
+    // B108 lands boot on today's linked board; run the Link grammar on a plain board.
     await page.evaluate(async () => {
       const b = (await idbGetAll()).find(r => r.title !== undefined && !r.cal);
       if (b && b.id !== state.current.id) swapBoard(b.id);
@@ -2416,20 +2237,8 @@ run(async () => {
     ok('no page errors', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
-  // ---- 25. an existing day-note square is editable in place (issue #152, B97; re-pinned to the B153 surface) ----
-  // The block pinned the tap-to-edit gesture grammar against the event lines
-  // the weekly stack used to render — lines issue #363/B153 DELETED (the day
-  // card shows only day-note squares now; startCalLineEdit/addCalEvent are
-  // dead code). The grammar itself survives on the squares: tap a .cal-note
-  // -> contenteditable zones, focused, caret at the END of the tapped zone's
-  // text (the issue's expected behavior), inside the tap gesture.
-  // Commit-on-blur writes the RECORD and re-syncs the store (the squares
-  // are the date's events, so the commit re-syncs its date's Requirements
-  // mirror too, B179); a commit leaving the visible text empty discards,
-  // whatever the hidden `rem` holds (B8, B180). Flows are separated because
-  // two taps inside the double-tap window make Chromium word-select the
-  // now-editable zone — native text behavior, not the app's — so each flow
-  // opens its editor fresh.
+  // ---- 25. an existing day-note square is editable in place (issue #152, B97) ---
+  // Tap a .cal-note to edit it; commit-on-blur writes the record and re-syncs the mirror (B179); an empty commit discards (B8, B180).
   console.log('\n[25] Calendar: tap an existing day-note square edits it in place (issue #152, B97; re-pinned by B153)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -2450,9 +2259,7 @@ run(async () => {
         [...document.querySelectorAll('#cal-today-board .cal-note-text')]
           .some(b => b.textContent === 'existing note body'))));
 
-    // Blur by tapping the day head: it is inert title ground above the stack
-    // (B153's seat). The old exit-row blur point now shares its row with the
-    // right-anchored Today control (B148), so the clear ground moved up.
+    // Blur by tapping the day head (inert title ground above the stack).
     const calBlur = async () => tap(page, 192, (await page.evaluate(() => {
       const r = document.getElementById('cal-dayhead').getBoundingClientRect();
       return Math.round(r.top + r.height / 2);
@@ -2495,11 +2302,7 @@ run(async () => {
     await calBlur();
     await page.waitForTimeout(400);
 
-    // Flow 2: the re-arm guard. startCalNoteEdit arms the blur commit, so a
-    // second editor on the same square would DOUBLE-COMMIT the same record.
-    // The guard must prevent that. Observable black-box: exactly one square
-    // carries contenteditable across the second tap (issue #182 — module
-    // scope no longer lets a test wrap the function itself).
+    // Flow 2: a second tap must not re-arm or double-commit; exactly one square carries contenteditable.
     await tapZone('.cal-note-text', 'existing note body!');   // opens the editor (arm 1)
     await page.waitForTimeout(80);
     const armed1 = await editingCount();
@@ -2526,9 +2329,7 @@ run(async () => {
       after.rem === 'existing note title' && after.next === 'existing note body! EDITED'
         && after.day === seeded.key, JSON.stringify(after));
 
-    // Flow 4: empty commit discards (B8) — seed a second record whose BOTH
-    // fields are empty, open its square, blur: the discard (Flow 4b covers a
-    // square whose hidden `rem` holds text, B180).
+    // Flow 4: empty commit discards (B8); seed an empty record, open its square, blur.
     const doomed = await page.evaluate(async () => {
       const r = { id: 'rem-25doom', rem: '', next: '', day: calKey(new Date()) };
       await idbPut(r);
@@ -2574,9 +2375,7 @@ run(async () => {
     ok('clearing a square\'s visible text deletes the record and its square even when its hidden `rem` holds text (B8, B180)',
       !goneRem.record && !goneRem.square, JSON.stringify(goneRem));
 
-    // Flow 5: the one zone seats the caret on a fresh tap (issue #365: the
-    // square's whole surface is the zone). Flow 4b's commit re-rendered the
-    // stack, so re-locate the square after the fresh render before tapping.
+    // Flow 5: the one zone seats the caret on a fresh tap (issue #365); re-locate after render.
     await tapZone('.cal-note-text', 'existing note body! EDITED');
     await page.waitForTimeout(80);
     ok('a tap on the square seats the caret in its one zone',
@@ -2596,15 +2395,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 25b. Non-today cards shrink to their content; the face flows from the top of the view (issue #170 + #191 + #293; slack re-seated by B153)
-  // The law: a non-today day card is sized by its content — a card with a
-  // square reads comfortably, nothing clipped — today keeps the stack's
-  // dominant share (the 1.6 grow, its cap against the stack, issue #191).
-  // Issue #293 bottom-anchored the stack to the month view with the slack
-  // ABOVE the list; issue #363/B153 supersedes that seating — the head, the
-  // weekly stack and the month view flow from the TOP of the view and
-  // whatever slack remains falls BELOW the month view, above the
-  // bottom-seated exit row.
+  // ---- 25b. Non-today cards shrink to their content; the face flows from the top of the view (issue #170 + #191 + #293; B153) ---
+  // Non-today cards are content-sized; today keeps the stack's dominant share; slack falls below the month view, above the exit row.
   console.log('\n[25b] Calendar: non-today cards shrink; the face flows from the top, the slack below the month view (issue #170 + #191 + #293, re-seated by B153)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -2641,11 +2433,7 @@ run(async () => {
     ok("the long day-note body renders inside the Today board's row, wrapped and readable, unclipped",
       g.noteInCard && g.noteH >= 30, 'inCard=' + g.noteInCard + ' h=' + g.noteH);
     ok('the future day cards shrink to their content (the empty cards at the row\'s floor, the square-bearing card fit to its square)',
-      // Issue #397 (B165) re-pins the empty-card floor: every card's date
-      // compartment now carries the "+" beneath the date lines (28px box +
-      // 4px), so the empty card's floor moved ~57 → ~65px. The card is still
-      // content-sized — the empty floor sits well under the square-bearing
-      // card's 92 and the 110 cap.
+      // Issue #397 (B165) re-pins the empty-card floor: the date compartment's "+" moves it ~57 → ~65px.
       g.others.every(h => h >= 40 && h <= 110) && g.others.some(h => h < 70), JSON.stringify(g.others));
     ok('the face flows from the top: the month view follows the stack and the slack falls below it, above the exit row (B153 re-seats #293)',
       g.monthBelowStack >= -1 && g.monthBottomGap > 0 && g.fits, JSON.stringify(g));
@@ -2653,28 +2441,14 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 30. a day note created THIS SESSION can be re-edited (issue #304; re-pinned to the B153 surface) ----
-  // The bug: addCalEvent's create path built its .cal-line by hand and never
-  // wired the re-edit click listener that makeCalDay's render path has, so a
-  // line written in the current session opened its editor exactly once and
-  // was read-only afterwards (the issue's "once it's written and clicked
-  // away from, you can't edit it again"). The fix made makeCalLine(ev) the
-  // ONE birthplace of a .cal-line; both paths shared it. Issue #363/B153
-  // retired addCalEvent/makeCalLine with the lines; the card's "+" now
-  // births a DAY NOTE through addCalNote, whose paintCal → makeCalNote path
-  // IS the render path — one birthplace by construction. This block drives
-  // the real touch UI on today's card: tap #cal-band-add, type the
-  // band, Enter to the body, commit, tap the square again — the editor must
-  // reopen with the text intact, and the reopened editor must commit too.
+  // ---- 30. a day note created THIS SESSION can be re-edited (issue #304) ---
+  // addCalNote births through paintCal (the render path), so a square written this session stays editable; drive the real touch UI.
   console.log('\n[30] Calendar: a day note created this session re-opens its editor (issue #304; re-pinned by B153)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
     await page.evaluate(() => document.getElementById('action-calendar').click());
     await page.waitForTimeout(400);
-    // Create through the real add control on today's day card (index 0, the
-    // same card the future-event suite addresses). addCalNote opens the
-    // editor on arrival (capture precedes structure, §1.1) with the caret in
-    // the square's one zone (issue #365).
+    // Create through the real add control on today's day card; the editor arms on arrival (issue #365).
     const at = await page.evaluate(() => {
       const r = document.getElementById('cal-band-add').getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -2747,12 +2521,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 26. the calendar's exit row is filled and meets the floor (issue #156, B98; renamed/reseated by B134, issue #259) ----
-  // The bug: the three #cal-top buttons shipped as EMPTY elements — fillBoardAction
-  // was never run for them, so they rendered as 12x16 blank squares (the issue's
-  // "untappable / icons invisible"). The fix fills them (glyph + label, the board
-  // row's idiom), grows the visual frame to clear §6's 44px floor AS DRAWN, and
-  // adds the §6 decoupled collar for width where the row is tight.
+  // ---- 26. the calendar's exit row is filled and meets the floor (issue #156, B98; B134) ---
+  // The buttons ship filled (glyph + label), with a §6 hit collar.
   console.log('\n[26] Calendar exit row: filled, floor-clearing controls (issue #156, B98)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -2777,9 +2547,7 @@ run(async () => {
       ok(`${g.id} clears the 44px touch floor AS DRAWN (§6, B98)`,
         g.h >= 44 && g.w >= 44, `${g.w}x${g.h}`);
     }
-    // The collar: --hit set on #cal-top; a tap BELOW the visual box (inside the
-    // collar, which spends edge-ward now the row sits at the view's bottom —
-    // B134, issue #259) still fires Go Back.
+    // The collar: a tap below the visual box still fires Go Back.
     const hit = await page.evaluate(() =>
       parseFloat(getComputedStyle(document.getElementById('cal-top')).getPropertyValue('--hit')) || 0);
     ok('the exit row carries its §6 hit collar (--hit set)', hit > 0, String(hit));
@@ -2794,9 +2562,7 @@ run(async () => {
       return n;
     });
     ok('a tap in the collar below the visual frame fires Go Back', fired === 1, String(fired));
-    // B151 (issue #353): the row renders LAST — the month view precedes it in
-    // the DOM — and the control reads `Go Back`, text alone: the label is the
-    // box that renders, the arrow glyph retired with the rename.
+    // B151: the row renders last, below the month view, and Go Back is text alone.
     ok('the exit row renders below the month view, and reads `Go Back` text-only (issue #353, B151)',
       await page.evaluate(() => {
         const top = document.getElementById('cal-top'), month = document.getElementById('cal-month');
@@ -2891,9 +2657,7 @@ run(async () => {
     });
     ok('the engaged note toolbar sits flush at the bottom edge, centred (B120)',
        tb && tb.flush && tb.centred, JSON.stringify(tb));
-    // Issue #298: the engaged row NEVER paints over the note's own text, even
-    // at the sheet bottom — the note itself is raised so the flush-below seat
-    // fits, and a later frame change re-seats it (no stale verdict).
+    // Issue #298: the engaged row never paints over the note's text; the note is raised.
     const nearBottom = await page.evaluate(async () => {
       const n = state.current.notes[0];
       n.y = LOGICAL_H - 30;
@@ -2913,9 +2677,7 @@ run(async () => {
     ok('near the sheet bottom the note is raised so the row sits flush below, never over the text (issue #298)',
        nearBottom.flush && nearBottom.centred && nearBottom.noTextOverlap && nearBottom.raised && nearBottom.withinSheet,
        JSON.stringify(nearBottom));
-    // Stale-class coverage (issue #298): the frame changes AFTER the row is
-    // shown (a mobile URL-bar show/hide moves LOGICAL_H with no re-render) —
-    // the seat must be re-derived from the new frame.
+    // Stale-class coverage (issue #298): the frame changes after the row is shown; the seat is re-derived.
     await page.setViewportSize({ width: 360, height: 560 });
     await page.waitForTimeout(500);      // environment pass + frame reflow
     const reSeat = await page.evaluate(() => {
@@ -3036,9 +2798,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 29. the row's hit collar never reaches above the card's bottom edge (issue #301, B86/B139)
-  // The collar is a ::before pseudo-element, invisible to getBoundingClientRect —
-  // its box is computed here from the button's rect + the pseudo's own offsets.
+  // ---- 29. the row's hit collar never reaches above the card's bottom edge (issue #301, B86/B139) ---
+  // The collar is a ::before pseudo-element; its box is computed from the button's rect + offsets.
   console.log('\n[29] The note row collar never overlaps the note text (issue #301)');
   {
     const { ctx, page, errors } = await newMobilePage(browser, { width: 360, height: 790 });
@@ -3054,9 +2815,7 @@ run(async () => {
     await tap(page, mid.x, mid.y);                   // first tap: engage, row shown
     await page.waitForTimeout(250);
 
-    // (a) Collar-box geometry at every viewport: the tap target must be a full
-    // 44px (B86) AND must not reach above the note card's bottom edge — the
-    // row sits flush below (B120/#298), so upward growth is over the text.
+    // (a) Collar-box geometry: a full 44px target (B86) that never reaches above the note's bottom edge.
     const VIEWPORTS = [[360, 790], [1080, 2370], [820, 1180], [1280, 900]];
     for (const [w, h] of VIEWPORTS) {
       await page.setViewportSize({ width: w, height: h });
@@ -3101,12 +2860,8 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 26. mobile sync: the covered board never repaints; hideCal still does
-  // (issue #305). The repaint guard is what is actually on screen: with the
-  // full-screen calendar up, the board is display:none — its anchor must keep
-  // its pre-commit text (no repaint paid for a hidden surface, none fighting
-  // hideCal's own render), and the navigation back (cal-back → hideCal →
-  // renderBoard) must still land the mirror's current text.
+  // ---- 26. mobile sync: the covered board never repaints; hideCal still does (issue #305) ---
+  // With the full-screen calendar up the board is hidden: its anchor keeps pre-commit text, and cal-back still lands the mirror's current text.
   console.log('\n[26] Mobile: the hidden board skips the repaint; hideCal still repaints it (issue #305)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -3127,10 +2882,7 @@ run(async () => {
     await page.evaluate(() => document.getElementById('action-calendar').click());
     await page.waitForTimeout(400);
 
-    // Commit a square edit while the board is entirely covered (B179: the
-    // square is an event, so the commit syncs the board's mirror RECORD; the
-    // hidden board is not repainted, so nothing fights hideCal over it).
-    // `rem-b-cov` sorts after the seed: square order is id order.
+    // Commit a square edit while the board is covered: the mirror record syncs, the hidden board isn't repainted.
     await page.evaluate(async () => {
       await idbPut({ id: 'rem-b-cov', rem: '', next: 'mobile seed note', day: calKey(new Date()) });
       renderCal();
@@ -3191,9 +2943,7 @@ run(async () => {
     await ctx.close();
   }
 
-  // ---- 29b. issue #393: the linked board's mirrored Requirements lines render
-  // as the calendar-species squares in read state; hand lines stay plain text;
-  // edit entry restores the plain \n-text mode, blur returns the squares.
+  // ---- 29b. issue #393: mirrored Requirements render as squares in read state; hand lines stay text; editing restores plain text. ---
   console.log('\n[29b] Mobile: the linked board\'s mirrored Requirements lines render as calendar-species squares (issue #393)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
@@ -3213,11 +2963,7 @@ run(async () => {
       document.querySelectorAll('#anchor-requirements .req-square').length === 2,
       null, { timeout: 10000 });
 
-    // The read state (B164): every rendered chip carries the calendar's orange
-    // fill (#e3c6aa -> rgb(227, 198, 170)) and the note rung's ink pair
-    // (#031019 -> rgb(3, 16, 25)), at the species' own type (12px/400), and at
-    // the phone tier each chip takes up ONE line of the section — the
-    // section's full width, one text line tall (~25px), never a square.
+    // The read state (B164): chips take the calendar orange fill and ink, at 12px/400, one full-width line tall on the phone.
     const squares = await page.evaluate(() => {
       const anchor = document.getElementById('anchor-requirements');
       const a = anchor.getBoundingClientRect();
@@ -3241,10 +2987,7 @@ run(async () => {
     ok('the chip\'s type is the species\' own 12px/400 — not the anchor\'s 15px/600',
       squares.every(s => s.fs === '12px' && s.fw === '400'),
       JSON.stringify(squares));
-    // B164's overflow ruling: a name too long for the phone column is cut off
-    // with "…" and the chip stays one line — nowrap + ellipsis computed, and a
-    // seeded name that genuinely overflows (scrollWidth > clientWidth) still
-    // renders one line tall.
+    // B164 overflow: a long name is cut with "…" and the chip stays one line tall.
     const cut = await page.evaluate(() => {
       const n = document.querySelector('#anchor-requirements .req-square');
       const cs = getComputedStyle(n);
@@ -3313,10 +3056,7 @@ run(async () => {
   console.log('\n[30] The Today control resets the month and week views (issue #342, B148)');
   {
     const { ctx, page, errors } = await newMobilePage(browser);
-    // Seed per-day day-note records (B153's `day` field): two on today's
-    // card, four on tomorrow's — tomorrow's card pages at three, so the
-    // reset's per-day-pager clause is observable. Seeded BEFORE the open so
-    // the first renderCal draws them.
+    // Seed per-day day-notes: two today, four tomorrow (tomorrow's card pages at three).
     await page.evaluate(async () => {
       const tk = calKey(new Date());
       const tm = new Date(); tm.setDate(tm.getDate() + 1);
@@ -3350,11 +3090,7 @@ run(async () => {
       back.h >= 44 && back.w >= 44 && today.h >= 44 && today.w >= 44,
       JSON.stringify(row));
 
-    // The day-note squares in the cards: count today's card's before the
-    // reset — the reset must not disturb the records (the issue's
-    // non-impact clause, now lived by the in-card squares, B153). Page
-    // tomorrow's card forward first so the reset's pager clause is
-    // observable: the pager must come back to its first page.
+    // Today's card squares are undisturbed by the reset; tomorrow's pager returns to page one.
     const notesBefore = await page.evaluate(() =>
       document.querySelectorAll('#cal-today-board .cal-note').length);
     await page.evaluate(() => {
