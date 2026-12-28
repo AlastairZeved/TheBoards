@@ -275,3 +275,7 @@ The name Zeved Boards, the design and the governing records remain the work of
 their author.
 
 [Back to top](#zeved-boards)
+
+## Profile pipeline verification
+
+Dual-profile build/audit pipeline verified 2026-12-28.
