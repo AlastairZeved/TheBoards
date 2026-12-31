@@ -69,9 +69,15 @@ run(async () => {
       const label = document.querySelector('.mo-label').textContent;
       const grid = document.querySelector('.mo-grid');
       const firstCol = Math.round((cells[0].getBoundingClientRect().left - grid.getBoundingClientRect().left) / colW);
+      const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+      let wantWk = 0;
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
+        if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) wantWk++;
+      }
       return {
         nCells: cells.length, todays: todays.length,
-        wkRows: [...rows], contiguous, nWk: wks.length,
+        wkRows: [...rows], contiguous, nWk: wks.length, wantWk,
         todayBg, label, firstCol,
         dots: document.querySelectorAll('.mo-dot').length,
         marked: cells.filter(c => c.classList.contains('ev') ||
@@ -91,7 +97,10 @@ run(async () => {
     ok('no month cell carries the event class or the "has events" label (B179)', m.marked === 0, String(m.marked));
     ok('exactly one today cell', m.todays === 1, String(m.todays));
     ok('today wears the calendar\'s own orange fall (the #815a42 gradient)', /129,\s*90,\s*66/.test(m.todayBg.replace(/\s+/g, ' ')) || /129, 90, 66/.test(m.todayBg), m.todayBg);
-    ok('the current week\'s band is one row of 7 contiguous cells', m.nWk === 7 && m.wkRows.length === 1 && m.contiguous, JSON.stringify(m));
+    // Re-pinned deliberately for B182: the band truncates at the month's edge
+    // (adjacent-month days are not drawn), so it spans 7 cells only when the
+    // whole week falls inside the month, always in one contiguous row.
+    ok('the current week\'s band is one contiguous row, truncated at the month edge (B182)', m.nWk === m.wantWk && m.wkRows.length === 1 && m.contiguous, JSON.stringify(m));
     ok('no page errors', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
