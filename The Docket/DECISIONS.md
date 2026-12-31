@@ -5726,3 +5726,9 @@ It holds on every tier — phone, tablet and desktop — for every square on eve
 **Source:** the owner's chat ruling on 2026-12-28, transcribed verbatim: "Keep the current behavior. Weeks at the month's edge just look shorter in the month view." (given in this conversation; no issue-thread link exists for the chat ruling — recorded here as the ruling of record per the B158 precedent for chat rulings).
 
 **The record.** No shipped code changes. `boards.js`'s `renderCalMonth` continues to draw only the displayed month's own days, so `.wk` marks only the current week's cells that fall inside the month: fewer than seven on a boundary week, still one contiguous row. `test/month.js` [M1] re-pins the date-dependent band assertion to the ruling — it expects the count of current-week days inside the displayed month (seven only when the whole week lies inside it), one row, contiguous. `sw.js`/`app.js` are untouched.
+
+### B183. B182's source carries its issue link: the owner's 2026-12-28 ruling on the month-view week band stands, sourced to issue #529 (owner's chat ruling of 2026-12-28; supersedes ONLY B182's Source line — B182's substance and its test re-pin stand; keeps B179 and issue #191's month grid; waives nothing)
+
+**Source:** the owner's chat ruling on 2026-12-28, transcribed verbatim: "Keep the current behavior. Weeks at the month's edge just look shorter in the month view." — https://github.com/AlastairZeved/TheBoards/issues/529
+
+**The record.** Issue #529 records the owner's verbatim statement and the ruling date so the Source line has the link AGENTS.md's record law requires. No shipped code, test, PRD or UIUX changes: `boards.js`'s `renderCalMonth` continues to truncate the current-week band at the month's edge, and `test/month.js` [M1] keeps the B182 re-pin. `sw.js`/`app.js` are untouched.
